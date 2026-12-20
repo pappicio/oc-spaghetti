@@ -1,0 +1,14 @@
+OC Spaghetti - Copyright (C) 2026 pappicio - AGPL-3.0-only (see LICENSE)
+
+Detection models: PrintGuard Standard (ConvNeXt-Atto) and Light (MobileNetV4-Conv-Small)
+Copyright (C) 2026 Oliver Bravery - https://github.com/oliverbravery/PrintGuard
+Used under AGPL-3.0-only with the PrintGuard attribution requirement: see models/LICENSE-PrintGuard.md.
+The weights are unmodified; they were only converted from ONNX to the NCNN format (pnnx, fp32).
+
+Idea and Creator 5 defaults (region of interest) from zmod_spaghetti by ghzserg
+(https://github.com/ghzserg/zmod_spaghetti, AGPL-3.0-only).
+
+NCNN - Tencent, BSD 3-Clause - https://github.com/Tencent/ncnn (licence: licenses/LICENSE-ncnn.txt)
+stb_image - Sean Barrett, public domain / MIT - https://github.com/nothings/stb (licence at the end of src/stb_image.h)
+
+Source code of this plugin: https://github.com/pappicio/oc-spaghetti

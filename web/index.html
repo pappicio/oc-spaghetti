@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC Spaghetti</title>
+<style>
+:root{--bg:#12151a;--card:#1b2028;--line:#2a313c;--txt:#e6e9ee;--mut:#8b95a5;--acc:#ff7a1a;--ok:#2ecc71;--warn:#f1c40f;--bad:#e74c3c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}
+header h1 b{color:var(--acc)}
+header .sp{flex:1}
+select,input,textarea,button{font:inherit;color:var(--txt);background:#11151b;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+button{cursor:pointer;background:#232a35}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+button.danger{border-color:var(--bad)}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;padding:14px;max-width:1400px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.badge{padding:3px 9px;border-radius:99px;background:#232a35;border:1px solid var(--line);font-size:12px}
+.badge.ok{border-color:var(--ok);color:var(--ok)}.badge.warn{border-color:var(--warn);color:var(--warn)}.badge.bad{border-color:var(--bad);color:var(--bad)}
+#camwrap{position:relative;background:#000;border-radius:8px;overflow:hidden;user-select:none;touch-action:none}
+#cam{display:block;width:100%;min-height:200px}
+#ov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#zone{fill:rgba(255,122,26,.08);stroke:#ff7a1a;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#tilep{fill:none;stroke:#e74c3c;stroke-width:2;vector-effect:non-scaling-stroke;display:none}
+#camwrap.edit #zone{stroke-dasharray:none;pointer-events:auto;cursor:move}
+.h{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--acc);border:2px solid #fff;display:none;touch-action:none;cursor:grab;box-shadow:0 0 4px #000}
+#camwrap.edit .h{display:block}
+.risk{display:flex;align-items:center;gap:10px;margin:12px 0 4px}
+.risk .val{font-size:28px;font-weight:700;min-width:70px}
+.bar{flex:1;height:12px;background:#11151b;border-radius:6px;position:relative;overflow:hidden;border:1px solid var(--line)}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);transition:width .4s}
+.bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--txt)}
+canvas{width:100%;display:block}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid label{display:flex;flex-direction:column;gap:4px;color:var(--mut);font-size:12px}
+.grid .full{grid-column:1/-1}
+.row{display:flex;gap:8px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles div{background:#11151b;border:1px solid var(--line);border-radius:8px;padding:8px}
+.tiles b{display:block;font-size:18px}.tiles span{color:var(--mut);font-size:12px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:420px;overflow:auto}
+.gallery a{display:block;color:var(--mut);font-size:11px;text-decoration:none}
+.gallery img{width:100%;border-radius:6px;border:1px solid var(--line);display:block}
+.mut{color:var(--mut)}.small{font-size:12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--acc);padding:8px 14px;border-radius:8px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>OC <b>Spaghetti</b></h1>
+  <span class="mut small" id="ver"></span>
+  <span class="sp"></span>
+  <select id="lang"><option value="auto">Auto</option><option value="it">Italiano</option><option value="en">English</option></select>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <div class="badges" id="badges"></div>
+      <div id="camwrap"><img id="cam" alt=""><svg id="ov" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon id="zone"/><polygon id="tilep"/></svg><i class="h" data-i="0"></i><i class="h" data-i="1"></i><i class="h" data-i="2"></i><i class="h" data-i="3"></i></div>
+      <div class="risk"><span class="val" id="score">--</span><div class="bar"><i id="barfill"></i><u id="barthr"></u></div></div>
+      <div class="mut small" id="riskinfo"></div>
+      <canvas id="spark" height="70"></canvas>
+      <div class="btns">
+        <button id="b_ignore" data-cmd="ignore" data-t="ignore"></button>
+        <button id="b_watch" data-cmd="watch" data-t="watch"></button>
+        <button id="b_stop" data-cmd="stop" data-t="stop"></button>
+        <button id="b_start" data-cmd="start" data-t="start"></button>
+        <button id="b_resume" class="pri" data-cmd="resume" data-t="resume"></button>
+        <button id="b_test" data-t="test"></button>
+        <button id="b_roi" data-t="roi_edit"></button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2 data-t="history"></h2>
+      <div class="tiles" id="stats"></div>
+      <canvas id="day" height="120" style="margin-top:10px"></canvas>
+      <div class="mut small" data-t="day_hint"></div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2 data-t="settings"></h2>
+      <div class="grid">
+        <label class="full"><span class="row"><input type="checkbox" id="enabled"> <span data-t="enabled"></span></span></label>
+        <label><span data-t="model"></span><select id="model"><option value="standard" data-t="m_std"></option><option value="light" data-t="m_light"></option></select></label>
+        <label><span data-t="interval"></span><input type="number" id="interval" min="1" max="30" step="0.5"></label>
+        <label><span data-t="threshold"></span><input type="number" id="threshold" min="0.05" max="0.95" step="0.05"></label>
+        <label><span data-t="consecutive"></span><input type="number" id="consecutive" min="1" max="30" step="1"></label>
+        <label><span data-t="cooldown"></span><input type="number" id="cooldown" min="0" max="600" step="10"></label>
+        <label><span data-t="action"></span><select id="action">
+          <option value="notify" data-t="a_notify"></option><option value="pause" data-t="a_pause"></option>
+          <option value="pause_safe" data-t="a_pause_safe"></option><option value="cancel" data-t="a_cancel"></option>
+          <option value="custom" data-t="a_custom"></option></select></label>
+        <label id="l_safe"><span data-t="safe_minutes"></span><input type="number" id="safe_minutes" min="1" max="240"></label>
+        <label id="l_custom" class="full"><span data-t="custom_gcode"></span><textarea id="custom_gcode" rows="2" placeholder="PAUSE"></textarea></label>
+        <label class="full"><span class="row"><input type="checkbox" id="camera_loss_pause"> <span data-t="camera_loss"></span></span></label>
+        <label><span data-t="camera_grace"></span><input type="number" id="camera_grace" min="10" max="600" step="10"></label>
+        <label><span data-t="roi"></span><input id="roi_txt" readonly></label>
+        <label class="full"><span data-t="camera_url"></span><input id="camera_url"></label>
+        <label class="full"><span data-t="moonraker_url"></span><input id="moonraker_url" placeholder="auto"></label>
+      </div>
+      <div class="btns"><button class="pri" id="save" data-t="save"></button><button id="roi_reset" data-t="roi_reset"></button></div>
+      <p class="mut small" data-t="tip"></p>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2><span data-t="alerts"></span> <button id="clear" class="danger small" style="float:right" data-t="clear"></button></h2>
+      <div class="gallery" id="gallery"></div>
+    </div>
+  </section>
+</main>
+<footer class="mut small" style="text-align:center;padding:6px 14px 18px">
+  Detection models: <a href="https://github.com/oliverbravery/PrintGuard" target="_blank" style="color:inherit">PrintGuard</a> &copy; Oliver Bravery (AGPL-3.0)
+  &middot; <a href="https://github.com/pappicio/oc-spaghetti" target="_blank" style="color:inherit">OC Spaghetti</a> by pappicio, AGPL-3.0, source code on GitHub
+  &middot; NCNN (BSD-3) &middot; stb_image (public domain)
+</footer>
+<div id="toast"></div>
+<script>
+const T={
+it:{ignore:"Ignora fino a fine stampa",watch:"Riattiva controllo",stop:"Ferma controllo",start:"Avvia controllo ora",resume:"Riprendi stampa",
+test:"Prova sul fotogramma",roi_edit:"Modifica zona",roi_done:"Fine modifica zona",history:"Storico",day_hint:"Rischio medio e massimo per minuto, ultime 24 ore (si azzera al riavvio).",
+settings:"Impostazioni",enabled:"Controllo attivo durante le stampe",model:"Modello",m_std:"Standard (più preciso)",m_light:"Light (più veloce)",
+interval:"Intervallo tra i controlli (s)",threshold:"Soglia di rischio",consecutive:"Fotogrammi di fila per l'allarme",cooldown:"Pausa tra due allarmi (s)",
+action:"Azione in caso di allarme",a_notify:"Solo avviso",a_pause:"Pausa",a_pause_safe:"Pausa + spegni ugelli dopo N minuti",a_cancel:"Annulla stampa",a_custom:"G-code personalizzato",
+safe_minutes:"Spegni ugelli dopo (minuti)",custom_gcode:"G-code da eseguire",camera_loss:"Metti in pausa se la camera si stacca o si blocca",camera_grace:"Tolleranza camera (s)",
+roi:"Zona analizzata (4 angoli, %)",camera_url:"URL snapshot camera",moonraker_url:"URL Moonraker (vuoto = automatico)",save:"Salva",roi_reset:"Zona predefinita",
+tip:"Consiglio: per le prime stampe usa \"Solo avviso\" e guarda lo storico, poi scegli l'azione. Zona: premi \"Modifica zona\", trascina i 4 angoli sui bordi del piatto, anche storti (o trascina dentro la zona per spostarla), poi \"Fine modifica zona\" salva.",
+alerts:"Foto degli allarmi",clear:"Cancella tutte",saved:"Salvato",noalerts:"Nessun allarme registrato.",
+s_watch:"Controllo attivo",s_idle:"In attesa di stampa",s_ign:"Ignorato fino a fine stampa",s_off:"Fermato fino a fine stampa",s_dis:"Disattivato",
+cam_ok:"Camera ok",cam_bad:"Camera assente",moon_ok:"Moonraker ok",moon_bad:"Moonraker non risponde",
+st_frames:"Fotogrammi",st_avg:"Rischio medio",st_peak:"Picco",st_above:"Sopra soglia",st_alerts:"Allarmi",st_speed:"Tempo/fotogramma",
+info:(s)=>`serie ${s.streak} · ${s.tiles||0} riquadri · decodifica ${s.decode_ms} ms + modello ${s.infer_ms} ms`+(s.cooldown_left>0?` · pausa allarmi ${Math.round(s.cooldown_left)} s`:"")+(s.safety_left>0?` · ugelli spenti tra ${Math.ceil(s.safety_left/60)} min`:""),
+testres:(r)=>`Rischio ${r.score.toFixed(3)} (${r.tiles} riquadri, ${r.decode_ms}+${r.infer_ms} ms)`},
+en:{ignore:"Ignore until print ends",watch:"Watch again",stop:"Stop detection",start:"Start detection now",resume:"Resume print",
+test:"Test current frame",roi_edit:"Edit region",roi_done:"Done editing",history:"History",day_hint:"Average and peak risk per minute, last 24 hours (cleared on restart).",
+settings:"Settings",enabled:"Detection active during prints",model:"Model",m_std:"Standard (more accurate)",m_light:"Light (faster)",
+interval:"Interval between checks (s)",threshold:"Risk threshold",consecutive:"Frames in a row to alert",cooldown:"Cooldown between alerts (s)",
+action:"Action on alert",a_notify:"Alert only",a_pause:"Pause",a_pause_safe:"Pause + nozzles off after N minutes",a_cancel:"Cancel print",a_custom:"Custom G-code",
+safe_minutes:"Nozzles off after (minutes)",custom_gcode:"G-code to run",camera_loss:"Pause if the camera drops out or freezes",camera_grace:"Camera grace period (s)",
+roi:"Watched region (4 corners, %)",camera_url:"Camera snapshot URL",moonraker_url:"Moonraker URL (empty = automatic)",save:"Save",roi_reset:"Default region",
+tip:"Tip: use \"Alert only\" for the first prints and check the history, then pick the action. Region: press \"Edit region\", drag the 4 corners onto the bed edges, any shape (or drag inside the zone to move it), then \"Done editing\" saves.",
+alerts:"Alert snapshots",clear:"Delete all",saved:"Saved",noalerts:"No alerts yet.",
+s_watch:"Watching",s_idle:"Waiting for a print",s_ign:"Ignored until print ends",s_off:"Stopped until print ends",s_dis:"Disabled",
+cam_ok:"Camera ok",cam_bad:"Camera missing",moon_ok:"Moonraker ok",moon_bad:"Moonraker not answering",
+st_frames:"Frames",st_avg:"Average risk",st_peak:"Peak",st_above:"Above threshold",st_alerts:"Alerts",st_speed:"Time/frame",
+info:(s)=>`streak ${s.streak} · ${s.tiles||0} tiles · decode ${s.decode_ms} ms + model ${s.infer_ms} ms`+(s.cooldown_left>0?` · cooldown ${Math.round(s.cooldown_left)} s`:"")+(s.safety_left>0?` · nozzles off in ${Math.ceil(s.safety_left/60)} min`:""),
+testres:(r)=>`Risk ${r.score.toFixed(3)} (${r.tiles} tiles, ${r.decode_ms}+${r.infer_ms} ms)`}};
+const $=id=>document.getElementById(id);
+let cfg=null,st=null,L="it",editing=false,drag=null;
+const DEF_Q=[16,12,80,12,80,68,16,68];
+function lang(){const v=cfg?cfg.lang:"auto";return v==="auto"?((navigator.language||"en").startsWith("it")?"it":"en"):v}
+function t(k){return (T[L]&&T[L][k])||T.en[k]||k}
+function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("b_roi").textContent=t(editing?"roi_done":"roi_edit")}
+function toast(m){const e=$("toast");e.textContent=m;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2500)}
+async function api(p,body){const r=await fetch(p,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+function fillForm(){for(const k of["interval","threshold","consecutive","cooldown","safe_minutes","custom_gcode","camera_grace","camera_url","moonraker_url","model","action"])$(k).value=cfg[k];
+$("enabled").checked=cfg.enabled;$("camera_loss_pause").checked=cfg.camera_loss_pause;$("lang").value=cfg.lang;showRoi();actVis()}
+function actVis(){$("l_safe").style.display=$("action").value==="pause_safe"?"":"none";$("l_custom").style.display=$("action").value==="custom"?"":"none"}
+function pts(q){return [0,1,2,3].map(i=>q[2*i]+","+q[2*i+1]).join(" ")}
+function showRoi(){const q=cfg.quad;$("zone").setAttribute("points",pts(q));document.querySelectorAll(".h").forEach(h=>{const i=+h.dataset.i;h.style.left=q[2*i]+"%";h.style.top=q[2*i+1]+"%"});$("roi_txt").value=[0,1,2,3].map(i=>Math.round(q[2*i])+","+Math.round(q[2*i+1])).join("  ")}
+function readForm(){const o={enabled:$("enabled").checked,camera_loss_pause:$("camera_loss_pause").checked,quad:cfg.quad,lang:$("lang").value};
+for(const k of["interval","threshold","consecutive","cooldown","safe_minutes","camera_grace"])o[k]=parseFloat($(k).value);
+for(const k of["custom_gcode","camera_url","moonraker_url","model","action"])o[k]=$(k).value;return o}
+async function save(){try{cfg=await api("/api/config",readForm());fillForm();i18n();toast(t("saved"))}catch(e){toast("Error: "+e.message)}}
+function badge(txt,cls){return `<span class="badge ${cls||""}">${txt}</span>`}
+function renderStatus(){const s=st;$("ver").textContent="v"+s.version+" · "+s.mode;
+let w=!cfg.enabled?[t("s_dis"),"warn"]:s.ignored?[t("s_ign"),"warn"]:s.manual==="off"?[t("s_off"),"warn"]:s.watching?[t("s_watch"),"ok"]:[t("s_idle"),""];
+$("badges").innerHTML=badge(w[0],w[1])+badge("Klipper: "+s.printer_state,s.printer_state==="printing"?"ok":s.printer_state==="paused"?"warn":"")+
+badge(s.camera_ok||!s.watching?t("cam_ok"):t("cam_bad"),s.camera_ok?"ok":(s.watching?"bad":""))+badge(s.moonraker_ok?t("moon_ok"):t("moon_bad"),s.moonraker_ok?"ok":"bad")+
+(s.model_loaded?badge(s.model_loaded):"")+(s.last_error?badge(s.last_error,"bad"):"");
+const fresh=s.score_age>=0&&s.score_age<30,sc=fresh?s.score:null;$("score").textContent=sc==null?"--":sc.toFixed(2);
+const thr=cfg.threshold;$("barfill").style.width=(sc==null?0:sc*100)+"%";$("barfill").style.background=sc==null?"var(--ok)":sc>=thr?"var(--bad)":sc>=thr*0.7?"var(--warn)":"var(--ok)";
+$("barthr").style.left=(thr*100)+"%";$("riskinfo").textContent=fresh?t("info")(s):"";
+const tl=$("tilep");if(fresh&&s.best_tile&&s.best_tile.length===8&&sc>=thr*0.7){tl.setAttribute("points",pts(s.best_tile));tl.style.display="block"}else tl.style.display="none";
+const watching=s.printer_state==="printing";$("b_ignore").style.display=watching&&!s.ignored?"":"none";$("b_watch").style.display=s.ignored||s.manual==="off"?"":"none";
+$("b_stop").style.display=s.watching?"":"none";$("b_start").style.display=watching&&!s.watching&&!s.ignored?"":"none";$("b_resume").style.display=s.printer_state==="paused"?"":"none";
+$("stats").innerHTML=[[s.frames,"st_frames"],[s.avg.toFixed(2),"st_avg"],[s.peak.toFixed(2),"st_peak"],[s.frames?Math.round(100*s.above/s.frames)+"%":"0%","st_above"],[s.alerts_total,"st_alerts"],[(s.decode_ms+s.infer_ms)+" ms","st_speed"]].map(a=>`<div><b>${a[0]}</b><span>${t(a[1])}</span></div>`).join("")}
+function drawLine(cv,pts,maxX,thr,two){const c=cv.getContext("2d"),W=cv.width=cv.clientWidth*devicePixelRatio,H=cv.height=cv.clientHeight*devicePixelRatio;c.clearRect(0,0,W,H);
+c.strokeStyle="#2a313c";c.lineWidth=1;c.beginPath();const ty=H-thr*H;c.setLineDash([4,4]);c.moveTo(0,ty);c.lineTo(W,ty);c.stroke();c.setLineDash([]);
+if(!pts.length)return;const x0=pts[0][0],x1=Math.max(pts[pts.length-1][0],x0+1);
+const series=two?[[2,"rgba(231,76,60,.8)"],[1,"#ff7a1a"]]:[[1,"#ff7a1a"]];
+for(const [idx,col] of series){c.strokeStyle=col;c.lineWidth=2*devicePixelRatio;c.beginPath();pts.forEach((p,i)=>{const x=(p[0]-x0)/(x1-x0)*W,y=H-p[idx]*H;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke()}}
+async function loadHistory(){try{const h=await api("/api/history");drawLine($("spark"),h.recent,0,cfg.threshold,false);drawLine($("day"),h.minutes,0,cfg.threshold,true)}catch(e){}}
+async function loadAlerts(){try{const a=await api("/api/alerts");$("gallery").innerHTML=a.length?a.map(n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)_(\w+?)_(\d+)/);const lbl=m?`${m[3]}/${m[2]} ${m[4]}:${m[5]} · ${m[7]} ${(+m[8]/100).toFixed(2)}`:n;
+return `<a href="/alerts/${n}" target="_blank"><img loading="lazy" src="/alerts/${n}">${lbl}</a>`}).join(""):`<span class="mut">${t("noalerts")}</span>`}catch(e){}}
+async function tick(){try{st=await api("/api/status");renderStatus()}catch(e){}}
+function camLoop(){const img=new Image();img.onload=()=>{$("cam").src=img.src;setTimeout(camLoop,document.hidden?5000:1500)};img.onerror=()=>setTimeout(camLoop,4000);img.src="/api/frame?t="+Date.now()}
+function pos(ev){const r=$("camwrap").getBoundingClientRect(),p=ev.touches?ev.touches[0]:ev;return[Math.min(100,Math.max(0,(p.clientX-r.left)/r.width*100)),Math.min(100,Math.max(0,(p.clientY-r.top)/r.height*100))]}
+/* edit mode: drag a corner anywhere, drag inside the zone to move it */
+function roiStart(ev){if(!editing)return;const t=ev.target,i=t.dataset?t.dataset.i:undefined;if(i===undefined&&t.id!=="zone")return;ev.preventDefault();ev.stopPropagation();
+drag={i:i===undefined?-1:+i,p:pos(ev),q:cfg.quad.slice()}}
+function roiMove(ev){if(!drag)return;ev.preventDefault();const p=pos(ev),d=drag,q=d.q.slice();
+if(d.i>=0){q[2*d.i]=p[0];q[2*d.i+1]=p[1]}else{let dx=p[0]-d.p[0],dy=p[1]-d.p[1];
+const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];dx=Math.min(100-Math.max(...xs),Math.max(-Math.min(...xs),dx));dy=Math.min(100-Math.max(...ys),Math.max(-Math.min(...ys),dy));
+for(let k=0;k<4;k++){q[2*k]+=dx;q[2*k+1]+=dy}}cfg.quad=q;showRoi()}
+function roiEnd(){drag=null}
+document.querySelectorAll("[data-cmd]").forEach(b=>b.onclick=async()=>{try{st=await api("/api/action",{cmd:b.dataset.cmd});renderStatus()}catch(e){toast("Error: "+e.message)}});
+$("b_test").onclick=async()=>{toast("...");try{const r=await api("/api/test",{});toast(t("testres")(r))}catch(e){toast("Error: "+e.message)}};
+$("b_roi").onclick=()=>{editing=!editing;$("camwrap").classList.toggle("edit",editing);i18n();if(!editing)save()};
+$("roi_reset").onclick=()=>{cfg.quad=DEF_Q.slice();showRoi()};
+$("save").onclick=save;$("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18n();renderStatus&&st&&renderStatus()};
+$("clear").onclick=async()=>{if(!confirm(t("clear")+"?"))return;await api("/api/alerts/clear",{});loadAlerts()};
+const cw=$("camwrap");cw.addEventListener("mousedown",roiStart);window.addEventListener("mousemove",roiMove);window.addEventListener("mouseup",roiEnd);
+cw.addEventListener("touchstart",roiStart,{passive:false});window.addEventListener("touchmove",roiMove,{passive:false});window.addEventListener("touchend",roiEnd);
+(async()=>{cfg=await api("/api/config");fillForm();i18n();await tick();loadHistory();loadAlerts();camLoop();
+setInterval(tick,2000);setInterval(loadHistory,5000);setInterval(loadAlerts,30000)})();
+</script>
+</body>
+</html>

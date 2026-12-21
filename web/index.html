@@ -101,7 +101,7 @@ canvas{width:100%;display:block}
           <option value="pause_safe" data-t="a_pause_safe"></option><option value="cancel" data-t="a_cancel"></option>
           <option value="custom" data-t="a_custom"></option></select></label>
         <label id="l_safe"><span data-t="safe_minutes"></span><input type="number" id="safe_minutes" min="1" max="240"></label>
-        <label id="l_custom" class="full"><span data-t="custom_gcode"></span><textarea id="custom_gcode" rows="2" placeholder="PAUSE"></textarea></label>
+        <label id="l_custom" class="full"><span data-t="custom_gcode"></span><textarea id="custom_gcode" rows="4" placeholder="PAUSE&#10;OC_SPAGHETTI_ALERT"></textarea></label>
         <label class="full"><span class="row"><input type="checkbox" id="camera_loss_pause"> <span data-t="camera_loss"></span></span></label>
         <label><span data-t="camera_grace"></span><input type="number" id="camera_grace" min="10" max="600" step="10"></label>
         <label><span data-t="roi"></span><input id="roi_txt" readonly></label>
@@ -129,8 +129,8 @@ it:{ignore:"Ignora fino a fine stampa",watch:"Riattiva controllo",stop:"Ferma co
 test:"Prova sul fotogramma",roi_edit:"Modifica zona",roi_done:"Fine modifica zona",history:"Storico",day_hint:"Rischio medio e massimo per minuto, ultime 24 ore (si azzera al riavvio).",
 settings:"Impostazioni",enabled:"Controllo attivo durante le stampe",model:"Modello",m_std:"Standard (più preciso)",m_light:"Light (più veloce)",
 interval:"Intervallo tra i controlli (s)",threshold:"Soglia di rischio",consecutive:"Fotogrammi di fila per l'allarme",cooldown:"Pausa tra due allarmi (s)",
-action:"Azione in caso di allarme",a_notify:"Solo avviso",a_pause:"Pausa",a_pause_safe:"Pausa + spegni ugelli dopo N minuti",a_cancel:"Annulla stampa",a_custom:"G-code personalizzato",
-safe_minutes:"Spegni ugelli dopo (minuti)",custom_gcode:"G-code da eseguire",camera_loss:"Metti in pausa se la camera si stacca o si blocca",camera_grace:"Tolleranza camera (s)",
+action:"Azione in caso di allarme",a_notify:"Solo avviso",a_pause:"Pausa",a_pause_safe:"Pausa + spegni ugelli dopo N minuti",a_cancel:"Annulla stampa",a_custom:"G-code o macro personalizzata",
+safe_minutes:"Spegni ugelli dopo (minuti)",custom_gcode:"Sequenza G-code personalizzata (una per riga: metti PAUSE per primo se vuoi che vada in pausa, CANCEL_PRINT se vuoi annullare la stampa) o nome della macro da eseguire (esempio OC_SPAGHETTI_ALERT, da creare come macro custom in OC Notifier: così ti arrivano avviso e foto)",camera_loss:"Metti in pausa se la camera si stacca o si blocca",camera_grace:"Tolleranza camera (s)",
 roi:"Zona analizzata (4 angoli, %)",camera_url:"URL snapshot camera",moonraker_url:"URL Moonraker (vuoto = automatico)",save:"Salva",roi_reset:"Zona predefinita",
 tip:"Consiglio: per le prime stampe usa \"Solo avviso\" e guarda lo storico, poi scegli l'azione. Zona: premi \"Modifica zona\", trascina i 4 angoli sui bordi del piatto, anche storti (o trascina dentro la zona per spostarla), poi \"Fine modifica zona\" salva.",
 alerts:"Foto degli allarmi",clear:"Cancella tutte",saved:"Salvato",noalerts:"Nessun allarme registrato.",
@@ -143,8 +143,8 @@ en:{ignore:"Ignore until print ends",watch:"Watch again",stop:"Stop detection",s
 test:"Test current frame",roi_edit:"Edit region",roi_done:"Done editing",history:"History",day_hint:"Average and peak risk per minute, last 24 hours (cleared on restart).",
 settings:"Settings",enabled:"Detection active during prints",model:"Model",m_std:"Standard (more accurate)",m_light:"Light (faster)",
 interval:"Interval between checks (s)",threshold:"Risk threshold",consecutive:"Frames in a row to alert",cooldown:"Cooldown between alerts (s)",
-action:"Action on alert",a_notify:"Alert only",a_pause:"Pause",a_pause_safe:"Pause + nozzles off after N minutes",a_cancel:"Cancel print",a_custom:"Custom G-code",
-safe_minutes:"Nozzles off after (minutes)",custom_gcode:"G-code to run",camera_loss:"Pause if the camera drops out or freezes",camera_grace:"Camera grace period (s)",
+action:"Action on alert",a_notify:"Alert only",a_pause:"Pause",a_pause_safe:"Pause + nozzles off after N minutes",a_cancel:"Cancel print",a_custom:"Custom G-code or macro",
+safe_minutes:"Nozzles off after (minutes)",custom_gcode:"Custom G-code sequence (one per line: put PAUSE first to pause, CANCEL_PRINT to cancel the print) or name of the macro to run (e.g. OC_SPAGHETTI_ALERT, created as a custom macro in OC Notifier: you get the alert and the photo)",camera_loss:"Pause if the camera drops out or freezes",camera_grace:"Camera grace period (s)",
 roi:"Watched region (4 corners, %)",camera_url:"Camera snapshot URL",moonraker_url:"Moonraker URL (empty = automatic)",save:"Save",roi_reset:"Default region",
 tip:"Tip: use \"Alert only\" for the first prints and check the history, then pick the action. Region: press \"Edit region\", drag the 4 corners onto the bed edges, any shape (or drag inside the zone to move it), then \"Done editing\" saves.",
 alerts:"Alert snapshots",clear:"Delete all",saved:"Saved",noalerts:"No alerts yet.",

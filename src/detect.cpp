@@ -244,8 +244,14 @@ int det_score(const unsigned char *jpeg, size_t n, const double quad[8], DetResu
     }
     int W = (int)lround(fmax(dist(q[0], q[1], q[2], q[3]), dist(q[6], q[7], q[4], q[5])));
     int H = (int)lround(fmax(dist(q[0], q[1], q[6], q[7]), dist(q[2], q[3], q[4], q[5])));
+    /* The zone is meant to be the build plate, which is square in reality: when it is not
+       much longer than wide, straighten it into a square (plate seen from above) and run
+       the model once. Clearly elongated zones keep their shape and are tiled. */
+    if (fmax(W, H) <= 1.6 * fmin(W, H)) W = H = (int)fmax(W, H);
     if (W > width) W = width;
     if (H > height) H = height;
+    if (W > H && W <= 1.6 * H) W = H;              /* frame clipping broke the square */
+    if (H > W && H <= 1.6 * W) H = W;
     if (W < 16 || H < 16) {
         stbi_image_free(rgb);
         return -3;

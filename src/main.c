@@ -28,7 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.2.1"
+#define VERSION "0.2.2"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -54,6 +54,7 @@ typedef struct {
 
 static Config CFG;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;   /* guards CFG and S */
+static pthread_mutex_t det_mu = PTHREAD_MUTEX_INITIALIZER; /* the model: one user at a time (load/score/unload) */
 
 static void cfg_defaults(Config *c)
 {
@@ -455,7 +456,7 @@ static void *monitor_thread(void *arg)
     for (;;) {
         Config c;
         char base[256], state[24] = "unknown", file[256] = "";
-        int started = 0, moon_ok, watching, finished;
+        int started = 0, moon_ok, watching, finished, k_load;
         double t0 = mono(), now;
         unsigned char *jpeg = NULL;
         size_t len = 0;
@@ -508,16 +509,22 @@ static void *monitor_thread(void *arg)
             pthread_mutex_unlock(&mu);
             frozen_since = 0;
             if (!idle_since) idle_since = now;
-            if (det_loaded() && now - idle_since > 30) {   /* free the model between prints */
-                det_unload();
-                malloc_trim(0);
-                LOGI("model unloaded");
+            if (now - idle_since > 30) {                   /* free the model between prints */
+                int was;
+                pthread_mutex_lock(&det_mu);
+                was = det_loaded();
+                if (was) det_unload();
+                pthread_mutex_unlock(&det_mu);
+                if (was) { malloc_trim(0); LOGI("model unloaded"); }
             }
             sleep(2);
             continue;
         }
         idle_since = 0;
-        if (det_load(MODELS, c.light) != 0) {
+        pthread_mutex_lock(&det_mu);
+        k_load = det_load(MODELS, c.light);
+        pthread_mutex_unlock(&det_mu);
+        if (k_load != 0) {
             pthread_mutex_lock(&mu);
             snprintf(S.last_error, sizeof(S.last_error), "cannot load the %s model", c.light ? "light" : "standard");
             pthread_mutex_unlock(&mu);
@@ -556,7 +563,10 @@ static void *monitor_thread(void *arg)
 
         {
             DetResult r;
-            int rc = det_score(jpeg, len, c.quad, &r), fire;
+            int rc, fire;
+            pthread_mutex_lock(&det_mu);
+            rc = det_load(MODELS, c.light) == 0 ? det_score(jpeg, len, c.quad, &r) : -1;
+            pthread_mutex_unlock(&det_mu);
             double s = r.score;
             pthread_mutex_lock(&mu);
             S.cam_ok = 1;
@@ -855,11 +865,13 @@ static void handle(Req *q)
         c = CFG;
         pthread_mutex_unlock(&mu);
         if (camera_jpeg(c.camera_url, &jpg, &n)) { json_free(j); json_free(t); reply_err(q->fd, 502, "camera not answering"); return; }
+        pthread_mutex_lock(&det_mu);
         had = det_loaded();
-        if (det_load(MODELS, c.light)) { free(jpg); json_free(j); json_free(t); reply_err(q->fd, 500, "model"); return; }
-        rc = det_score(jpg, n, c.quad, &r);
+        rc = det_load(MODELS, c.light) ? -100 : det_score(jpg, n, c.quad, &r);
+        if (!had || rc == -100) det_unload();
+        pthread_mutex_unlock(&det_mu);
         free(jpg);
-        if (!had) det_unload();
+        if (rc == -100) { json_free(j); json_free(t); reply_err(q->fd, 500, "model"); return; }
         malloc_trim(0);
         if (rc) { json_free(j); json_free(t); reply_err(q->fd, 500, "frame not scored"); return; }
         jset(j, "score", jdbl(r.score));
@@ -980,6 +992,6 @@ int main(int argc, char **argv)
     fflush(stdout);
     for (;;) {
         int c = accept(ls, NULL, NULL);
-        if (c >= 0) spawn(conn_thread, (void *)(intptr_t)c, 192 * 1024);
+        if (c >= 0) spawn(conn_thread, (void *)(intptr_t)c, 512 * 1024);   /* /api/test runs the model here */
     }
 }

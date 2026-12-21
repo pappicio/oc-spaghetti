@@ -17,13 +17,12 @@ oc_setup() {
         [ -f "$PLUGIN_DIR/models/$f" ] || { echo "[OC Spaghetti] ERROR: missing models/$f"; exit 1; }
     done
     grep -qw msa /proc/cpuinfo || echo "[OC Spaghetti] WARNING: this CPU does not report MSA, the binary needs it."
-    chmod 755 "$BIN" "$PLUGIN_DIR"/scripts/*.sh 2>/dev/null || true
-    chmod 755 "$PLUGIN_DIR" "$PLUGIN_DIR/web" "$PLUGIN_DIR/models" 2>/dev/null || true
-    chmod 644 "$PLUGIN_DIR"/web/* "$PLUGIN_DIR"/models/* 2>/dev/null || true
+    # files keep the modes they have in git (binary and scripts are +x there): changing them
+    # here would leave local changes in the checkout and break "oc-plugin update"
+    for f in "$BIN" "$PLUGIN_DIR"/scripts/*.sh; do [ -x "$f" ] || chmod 755 "$f" 2>/dev/null || true; done
     mkdir -p "$DATA_DIR/alerts"
 
     SOC_IP="$(soc_ip)"
-    [ -z "$SOC_IP" ] || sed -i "s|\"open_link\": *\"[^\"]*\"|\"open_link\": \"http://$SOC_IP:$PORT/\"|" "$PLUGIN_DIR/opencreator-plugin.json" 2>/dev/null || true
     if [ -x "$PYTHON" ] && [ -f "$PLUGIN_DIR/scripts/oc_navi.py" ]; then
         OC_NAVI_HOST="$SOC_IP" "$PYTHON" -I "$PLUGIN_DIR/scripts/oc_navi.py" add "OC Spaghetti" $PORT "/" "$ICON" 94 ||
             echo "[OC Spaghetti] WARNING: Mainsail menu not changed."

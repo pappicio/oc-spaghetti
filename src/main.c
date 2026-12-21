@@ -28,7 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.2.0"
+#define VERSION "0.2.1"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -67,8 +67,8 @@ static void cfg_defaults(Config *c)
     c->safe_minutes = 15;
     c->camera_loss_pause = 0;
     c->camera_grace = 60;
-    {   /* Creator 5 build plate */
-        static const double q[8] = {16, 12, 80, 12, 80, 68, 16, 68};
+    {   /* Creator 5 build plate as seen by the stock camera (corners tl,tr,br,bl in %) */
+        static const double q[8] = {49.1, 20.9, 92.2, 27.4, 52.0, 75.3, 7.4, 29.5};
         memcpy(c->quad, q, sizeof(q));
     }
     snprintf(c->action, sizeof(c->action), "pause");

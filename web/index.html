@@ -67,6 +67,7 @@ canvas{width:100%;display:block}
       <div id="camwrap"><img id="cam" alt=""><svg id="ov" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon id="zone"/><polygon id="tilep"/></svg><i class="h" data-i="0"></i><i class="h" data-i="1"></i><i class="h" data-i="2"></i><i class="h" data-i="3"></i></div>
       <div class="risk"><span class="val" id="score">--</span><div class="bar"><i id="barfill"></i><u id="barthr"></u></div></div>
       <div class="mut small" id="riskinfo"></div>
+      <div class="small" id="testres" style="margin-top:4px"></div>
       <canvas id="spark" height="70"></canvas>
       <div class="btns">
         <button id="b_ignore" data-cmd="ignore" data-t="ignore"></button>
@@ -154,7 +155,7 @@ info:(s)=>`streak ${s.streak} · ${s.tiles||0} tiles · decode ${s.decode_ms} ms
 testres:(r)=>`Risk ${r.score.toFixed(3)} (${r.tiles} tiles, ${r.decode_ms}+${r.infer_ms} ms)`}};
 const $=id=>document.getElementById(id);
 let cfg=null,st=null,L="it",editing=false,drag=null;
-const DEF_Q=[16,12,80,12,80,68,16,68];
+const DEF_Q=[49.1,20.9,92.2,27.4,52.0,75.3,7.4,29.5];
 function lang(){const v=cfg?cfg.lang:"auto";return v==="auto"?((navigator.language||"en").startsWith("it")?"it":"en"):v}
 function t(k){return (T[L]&&T[L][k])||T.en[k]||k}
 function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("b_roi").textContent=t(editing?"roi_done":"roi_edit")}
@@ -202,7 +203,8 @@ const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];dx=Math.min(100-Math.max
 for(let k=0;k<4;k++){q[2*k]+=dx;q[2*k+1]+=dy}}cfg.quad=q;showRoi()}
 function roiEnd(){drag=null}
 document.querySelectorAll("[data-cmd]").forEach(b=>b.onclick=async()=>{try{st=await api("/api/action",{cmd:b.dataset.cmd});renderStatus()}catch(e){toast("Error: "+e.message)}});
-$("b_test").onclick=async()=>{toast("...");try{const r=await api("/api/test",{});toast(t("testres")(r))}catch(e){toast("Error: "+e.message)}};
+$("b_test").onclick=async()=>{const o=$("testres");o.textContent="...";try{const r=await api("/api/test",{});o.textContent=t("test")+": "+t("testres")(r)+" · "+new Date().toLocaleTimeString();
+if(r.best_tile&&r.best_tile.length===8){const tl=$("tilep");tl.setAttribute("points",pts(r.best_tile));tl.style.display="block"}}catch(e){o.textContent="Error: "+e.message}};
 $("b_roi").onclick=()=>{editing=!editing;$("camwrap").classList.toggle("edit",editing);i18n();if(!editing)save()};
 $("roi_reset").onclick=()=>{cfg.quad=DEF_Q.slice();showRoi()};
 $("save").onclick=save;$("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18n();renderStatus&&st&&renderStatus()};

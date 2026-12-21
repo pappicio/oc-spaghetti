@@ -55,5 +55,4 @@ AGPL-3.0-only (LICENSE). Credits and third-party licences in NOTICE:
 - Detection models: **PrintGuard** Standard and Light, (C) 2026 Oliver Bravery,
   https://github.com/oliverbravery/PrintGuard, AGPL-3.0-only with attribution (models/LICENSE-PrintGuard.md).
   The weights are unmodified, only converted from ONNX to NCNN (fp32).
-- Idea and Creator 5 defaults from zmod_spaghetti by ghzserg (AGPL-3.0-only).
 - NCNN by Tencent, BSD 3-Clause (licenses/LICENSE-ncnn.txt). stb_image by Sean Barrett, public domain.

@@ -32,8 +32,13 @@ lowest CPU priority (`nice 19`), so Klipper always comes first.
 Web page: `http://<printer IP>:8793/` (also in the Mainsail menu).
 Settings: `/usr/data/opencreator/oc_spaghetti_data/config.json`; snapshots in `alerts/`.
 
-The message on alert is sent with `RESPOND`; with *pause* the notifier plugin sends its usual
-"paused" notification.
+## Notifications
+
+With OpenCreator Notifier 0.8.0+ the "OpenCreator Notifier" card sends your own text, with optional risk, file,
+layer, print time, action and the frame of the alert, and can run a macro. Nothing to create in the notifier.
+The action (pause, cancel...) never goes through the notifier, so it works even if that is off.
+The alert is also written in the console with `RESPOND`; with *pause* the notifier may send its usual
+"paused" notification too.
 
 ## Experimental
 

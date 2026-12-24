@@ -19,6 +19,7 @@
 #include <netinet/in.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.2.2"
+#define VERSION "0.3.0"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -49,8 +50,24 @@ typedef struct {
     char custom_gcode[512];
     char camera_url[256];
     char moonraker_url[256];    /* empty = automatic (SoC local / SBC in tunneled) */
+    int nt_enabled, nt_risk, nt_file, nt_layer, nt_time, nt_action, nt_photo, nt_extra;
+    char nt_macro[128], nt_text[1024];   /* OpenCreator Notifier: macro and message */
     char lang[8];               /* auto | it | en */
 } Config;
+
+/* on/off settings of the OpenCreator Notifier card */
+static const struct { const char *key; size_t off; int def; } NT[] = {
+    {"nt_enabled", offsetof(Config, nt_enabled), 1},
+    {"nt_risk", offsetof(Config, nt_risk), 1},
+    {"nt_file", offsetof(Config, nt_file), 1},
+    {"nt_layer", offsetof(Config, nt_layer), 1},
+    {"nt_time", offsetof(Config, nt_time), 0},
+    {"nt_action", offsetof(Config, nt_action), 1},
+    {"nt_photo", offsetof(Config, nt_photo), 1},
+    {"nt_extra", offsetof(Config, nt_extra), 1},
+};
+#define NT_N (sizeof(NT) / sizeof(NT[0]))
+#define NT_AT(c, k) (*(int *)((char *)(c) + NT[k].off))
 
 static Config CFG;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;   /* guards CFG and S */
@@ -58,7 +75,9 @@ static pthread_mutex_t det_mu = PTHREAD_MUTEX_INITIALIZER; /* the model: one use
 
 static void cfg_defaults(Config *c)
 {
+    size_t i;
     memset(c, 0, sizeof(*c));
+    for (i = 0; i < NT_N; i++) NT_AT(c, i) = NT[i].def;
     c->enabled = 1;
     c->light = 0;
     c->interval = 2;
@@ -86,10 +105,23 @@ static double jd(const Json *o, const char *k, double def)
     return j && jto_double(j, &v) == 0 ? v : def;
 }
 
+/* src may be dst itself (setting not in the request): snprintf would empty it */
+static void set_str(char *dst, size_t sz, const char *src)
+{
+    if (src != dst) snprintf(dst, sz, "%s", src);
+}
+
 static void cfg_from_json(Config *c, const Json *j)
 {
     const char *s;
     Json *r;
+    size_t i;
+    for (i = 0; i < NT_N; i++)
+        if ((r = jget(j, NT[i].key))) NT_AT(c, i) = jtruthy(r);
+    set_str(c->nt_macro, sizeof(c->nt_macro), jstr_or(j, "nt_macro", c->nt_macro));
+    str_trim(c->nt_macro);
+    set_str(c->nt_text, sizeof(c->nt_text), jstr_or(j, "nt_text", c->nt_text));
+    str_trim(c->nt_text);
     c->enabled = jget(j, "enabled") ? jtruthy(jget(j, "enabled")) : c->enabled;
     s = jstr_or(j, "model", c->light ? "light" : "standard");
     c->light = !strcmp(s, "light");
@@ -103,14 +135,14 @@ static void cfg_from_json(Config *c, const Json *j)
     s = jstr_or(j, "action", c->action);
     if (!strcmp(s, "notify") || !strcmp(s, "pause") || !strcmp(s, "pause_safe") || !strcmp(s, "cancel") ||
         !strcmp(s, "custom"))
-        snprintf(c->action, sizeof(c->action), "%s", s);
-    snprintf(c->custom_gcode, sizeof(c->custom_gcode), "%s", jstr_or(j, "custom_gcode", c->custom_gcode));
+        set_str(c->action, sizeof(c->action), s);
+    set_str(c->custom_gcode, sizeof(c->custom_gcode), jstr_or(j, "custom_gcode", c->custom_gcode));
     s = jstr_or(j, "camera_url", c->camera_url);
-    if (starts_with(s, "http://")) snprintf(c->camera_url, sizeof(c->camera_url), "%s", s);
+    if (starts_with(s, "http://")) set_str(c->camera_url, sizeof(c->camera_url), s);
     s = jstr_or(j, "moonraker_url", c->moonraker_url);
-    if (!*s || starts_with(s, "http://")) snprintf(c->moonraker_url, sizeof(c->moonraker_url), "%s", s);
+    if (!*s || starts_with(s, "http://")) set_str(c->moonraker_url, sizeof(c->moonraker_url), s);
     s = jstr_or(j, "lang", c->lang);
-    if (!strcmp(s, "auto") || !strcmp(s, "it") || !strcmp(s, "en")) snprintf(c->lang, sizeof(c->lang), "%s", s);
+    if (!strcmp(s, "auto") || !strcmp(s, "it") || !strcmp(s, "en")) set_str(c->lang, sizeof(c->lang), s);
     r = jget(j, "quad");
     if (r && r->t == J_ARR && r->len == 8) {
         double v[8];
@@ -136,6 +168,10 @@ static Json *cfg_to_json(const Config *c)
 {
     Json *j = jobj(), *r = jarr();
     int k;
+    size_t i;
+    for (i = 0; i < NT_N; i++) jset(j, NT[i].key, jbool(NT_AT(c, i)));
+    jset(j, "nt_macro", jstr(c->nt_macro));
+    jset(j, "nt_text", jstr(c->nt_text));
     jset(j, "enabled", jbool(c->enabled));
     jset(j, "model", jstr(c->light ? "light" : "standard"));
     jset(j, "interval", jdbl(c->interval));
@@ -189,7 +225,8 @@ typedef struct {
     int moon_ok, cam_ok, watching, printing;
     int ignored;                /* until the end of this print */
     int manual;                 /* 0 auto, 1 forced on, 2 forced off (until the end of this print) */
-    int streak, alerts_print, cam_paused;
+    int streak, alerts_print, cam_paused, layer, layers, check_warned;
+    double print_time;
     double last_score, peak, decode_ms, infer_ms, last_frame_t, cam_fault_since;
     double cooldown_until, safety_deadline, check_at;
     double tile[8];
@@ -253,7 +290,8 @@ static void moonraker_base(const Config *c, char *out, size_t sz)
 }
 
 /* print_stats -> state, filename, started (filament used or layer >= 1). 0 ok */
-static int moonraker_status(const char *base, char *state, size_t ssz, char *file, size_t fsz, int *started)
+static int moonraker_status(const char *base, char *state, size_t ssz, char *file, size_t fsz, int *started,
+                            int *layer, int *layers, double *secs)
 {
     char url[400];
     HttpResp r;
@@ -263,10 +301,13 @@ static int moonraker_status(const char *base, char *state, size_t ssz, char *fil
         Json *j = json_parse(r.body, r.len, NULL, 0);
         Json *ps = jget(jget(jget(j, "result"), "status"), "print_stats");
         if (ps) {
-            double used = jd(ps, "filament_used", 0), layer = jd(jget(ps, "info"), "current_layer", 0);
+            double used = jd(ps, "filament_used", 0), cur = jd(jget(ps, "info"), "current_layer", 0);
             snprintf(state, ssz, "%s", jstr_or(ps, "state", "unknown"));
             snprintf(file, fsz, "%s", jstr_or(ps, "filename", ""));
-            *started = used > 0 || layer >= 1;
+            *started = used > 0 || cur >= 1;
+            *layer = (int)cur;
+            *layers = (int)jd(jget(ps, "info"), "total_layer", 0);
+            *secs = jd(ps, "print_duration", 0);
             rc = 0;
         }
         json_free(j);
@@ -364,6 +405,122 @@ static void alert_save(const unsigned char *jpeg, size_t len, double score, cons
     alerts_prune();
 }
 
+/* ------------------------------------------------------------------ OpenCreator Notifier */
+
+/* The notifier (0.8.0+) listens on the Creator in SoC and tunneled mode. Missing or old: ignored. */
+#define NOTIFIER_URL "http://127.0.0.1:8888/api/plugin-event"
+#define NOTIFIER_CONFIG "/usr/data/opencreator/opencreator_notifier_data/config.json"
+
+/* language of the messages: the page one, or the notifier one when "auto" */
+static int msg_italian(const Config *c)
+{
+    char *t;
+    int it = 0;
+    if (strcmp(c->lang, "auto")) return !strcmp(c->lang, "it");
+    if ((t = read_file(NOTIFIER_CONFIG, NULL, 1 << 20))) {
+        Json *j = json_parse(t, strlen(t), NULL, 0);
+        it = j && !strcmp(jstr_or(j, "language", ""), "it");
+        json_free(j);
+        free(t);
+    }
+    return it;
+}
+
+/* 1 queued, 0 not sent (why filled) */
+static int notifier_post(const char *body, char *why, size_t sz)
+{
+    HttpResp r;
+    int ok = 0;
+    why[0] = 0;
+    if (http_request("POST", NOTIFIER_URL, "Content-Type: application/json\r\n", body, strlen(body), 12, 65536, &r) != 0) {
+        snprintf(why, sz, "%s", r.err[0] ? r.err : "not answering");
+    } else {
+        Json *j = json_parse(r.body, r.len, NULL, 0);
+        ok = r.status == 200 && j && jtruthy(jget(j, "accepted"));
+        if (r.status == 401 || r.status == 404) snprintf(why, sz, "version 0.8.0 or later needed");
+        else if (!ok) snprintf(why, sz, "%s", j ? jstr_or(j, "reason", jstr_or(j, "error", "refused")) : "refused");
+        else if (jget(j, "image_error")) LOGW("notifier: %s", jstr_or(j, "image_error", ""));
+        json_free(j);
+    }
+    http_resp_free(&r);
+    return ok;
+}
+
+static char *notifier_body(const char *title, const char *text, const char *macro, const char *image, int photo)
+{
+    Json *j = jobj();
+    char *s;
+    jset(j, "source", jstr("oc-spaghetti"));
+    jset(j, "title", jstr(title));
+    jset(j, "message", jstr(text));
+    if (macro && *macro) jset(j, "macro", jstr(macro));
+    if (image && *image) jset(j, "image", jstr(image));
+    else jset(j, "photo", jbool(photo));
+    s = json_dump(j, -1, 0, NULL);
+    json_free(j);
+    return s;
+}
+
+static void *notifier_thread(void *arg)
+{
+    char why[160];
+    if (notifier_post(arg, why, sizeof(why))) LOGI("notifier: queued");
+    else LOGW("notifier: not sent (%s)", why);
+    free(arg);
+    return NULL;
+}
+
+/* in background: pausing the printer never waits for the notifier. Takes body */
+static void notifier_async(char *body)
+{
+    pthread_t t;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 128 * 1024);
+    if (pthread_create(&t, &at, notifier_thread, body) != 0) { LOGW("notifier: no thread"); free(body); }
+    pthread_attr_destroy(&at);
+}
+
+/* the text of the page plus the ticked details. why: risk | camera */
+static char *notifier_text(const Config *c, int it, double score, const char *why, const char *file, int layer,
+                           int layers, double secs)
+{
+    SB b;
+    sb_init(&b);
+    if (!strcmp(why, "camera"))
+        sb_add(&b, it ? "Camera assente o bloccata" : "Camera lost or frozen");
+    else
+        sb_add(&b, c->nt_text[0] ? c->nt_text : it ? "Possibili spaghetti!" : "Possible print failure!");
+    if (c->nt_risk && strcmp(why, "camera"))
+        sb_addf(&b, "\n%s: %d%%", it ? "Rischio" : "Risk", (int)lround(score * 100));
+    if (c->nt_file && file[0]) sb_addf(&b, "\nFile: %s", file);
+    if (c->nt_layer && layer > 0) {
+        sb_addf(&b, "\nLayer: %d", layer);
+        if (layers > 0) sb_addf(&b, "/%d", layers);
+    }
+    if (c->nt_time && secs >= 1)
+        sb_addf(&b, "\n%s: %dh %02dm", it ? "Tempo di stampa" : "Print time", (int)(secs / 3600), (int)(secs / 60) % 60);
+    if (c->nt_action) {
+        const char *a = c->action;
+        sb_addf(&b, "\n%s: ", it ? "Azione" : "Action");
+        if (!strcmp(a, "pause")) sb_add(&b, it ? "pausa" : "pause");
+        else if (!strcmp(a, "pause_safe"))
+            sb_addf(&b, it ? "pausa, ugelli spenti tra %d min" : "pause, nozzles off in %d min", c->safe_minutes);
+        else if (!strcmp(a, "cancel")) sb_add(&b, it ? "stampa annullata" : "print cancelled");
+        else if (!strcmp(a, "custom")) sb_add(&b, it ? "G-code personalizzato" : "custom G-code");
+        else sb_add(&b, it ? "solo avviso" : "alert only");
+    }
+    return sb_take(&b);
+}
+
+/* other warnings: plain text, no macro and no photo */
+static void notifier_extra(const Config *c, const char *it, const char *en)
+{
+    if (c->nt_enabled && c->nt_extra)
+        notifier_async(notifier_body("OC Spaghetti", msg_italian(c) ? it : en, NULL, NULL, 0));
+}
+
 /* ------------------------------------------------------------------ monitor */
 
 static void hist_add(double t, double score)
@@ -408,7 +565,9 @@ static const char *action_gcode(const Config *c, char *buf, size_t sz)
 static void do_alert(const Config *c, const char *base, const unsigned char *jpeg, size_t len, double score,
                      const char *why)
 {
-    char name[96], msg[256], buf[512];
+    char name[96], msg[256], buf[512], file[256];
+    int saved, layer, layers;
+    double secs;
     const char *g = action_gcode(c, buf, sizeof(buf));
     double now = mono();
 
@@ -417,9 +576,23 @@ static void do_alert(const Config *c, const char *base, const unsigned char *jpe
     S.alerts_total++;
     S.cooldown_until = now + c->cooldown;
     S.streak = 0;
+    S.check_warned = 0;
+    saved = jpeg && len && S.alerts_print <= ALERTS_PER_PRINT;
+    snprintf(file, sizeof(file), "%s", S.filename);
+    layer = S.layer;
+    layers = S.layers;
+    secs = S.print_time;
     pthread_mutex_unlock(&mu);
 
-    alert_save(S.alerts_print <= ALERTS_PER_PRINT ? jpeg : NULL, len, score, why, name, sizeof(name));
+    alert_save(saved ? jpeg : NULL, len, score, why, name, sizeof(name));
+    if (c->nt_enabled) {        /* before the action: Moonraker answers only when the pause is over */
+        int it = msg_italian(c), cam = !strcmp(why, "camera");
+        char *text = notifier_text(c, it, score, why, file, layer, layers, secs), image[900] = "";
+        if (c->nt_photo && saved && !cam) snprintf(image, sizeof(image), "%s/%s", ALERTS, name);
+        notifier_async(notifier_body(it ? "Allarme stampa" : "Print alert", text, cam ? NULL : c->nt_macro, image,
+                                     c->nt_photo && !cam));
+        free(text);
+    }
     if (!strcmp(why, "camera"))
         snprintf(msg, sizeof(msg), "RESPOND TYPE=error MSG=\"oc-spaghetti: camera lost or frozen\"");
     else
@@ -456,7 +629,8 @@ static void *monitor_thread(void *arg)
     for (;;) {
         Config c;
         char base[256], state[24] = "unknown", file[256] = "";
-        int started = 0, moon_ok, watching, finished, k_load;
+        int started = 0, moon_ok, watching, finished, k_load, layer = 0, layers = 0;
+        double secs = 0;
         double t0 = mono(), now;
         unsigned char *jpeg = NULL;
         size_t len = 0;
@@ -465,7 +639,7 @@ static void *monitor_thread(void *arg)
         c = CFG;
         pthread_mutex_unlock(&mu);
         moonraker_base(&c, base, sizeof(base));
-        moon_ok = moonraker_status(base, state, sizeof(state), file, sizeof(file), &started) == 0;
+        moon_ok = moonraker_status(base, state, sizeof(state), file, sizeof(file), &started, &layer, &layers, &secs) == 0;
         now = mono();
 
         pthread_mutex_lock(&mu);
@@ -479,6 +653,7 @@ static void *monitor_thread(void *arg)
         if (moon_ok && strcmp(file, S.filename) && !finished) new_print_reset();
         snprintf(S.pstate, sizeof(S.pstate), "%s", state);
         snprintf(S.filename, sizeof(S.filename), "%s", file);
+        if (moon_ok) { S.layer = layer; S.layers = layers; S.print_time = secs; }
         S.printing = !strcmp(state, "printing") && started;
         if (strcmp(state, "paused")) S.safety_deadline = 0;
         watching = c.enabled && !strcmp(state, "printing") && !S.ignored && S.manual != 2 &&
@@ -492,9 +667,21 @@ static void *monitor_thread(void *arg)
             if (safety) S.safety_deadline = 0;
             if (check) S.check_at = 0;
             pthread_mutex_unlock(&mu);
-            if (safety) heaters_off(base);
+            if (safety) {
+                heaters_off(base);
+                notifier_extra(&c, "Nessuna risposta dopo l'allarme: ugelli spenti, piatto ancora caldo",
+                               "No answer after the alert: nozzles off, bed still warm");
+            }
             if (check && moon_ok && !strcmp(state, "printing")) {   /* pause/cancel did not take: retry */
+                int warned;
                 LOGW("%s not confirmed, retrying", cmd);
+                pthread_mutex_lock(&mu);
+                warned = S.check_warned;
+                S.check_warned = 1;
+                pthread_mutex_unlock(&mu);
+                if (!warned)
+                    notifier_extra(&c, "ATTENZIONE: la stampante sta ancora stampando dopo l'allarme, riprovo",
+                                   "WARNING: the printer is still printing after the alert, retrying");
                 moonraker_gcode(base, cmd);
                 pthread_mutex_lock(&mu);
                 S.check_at = mono() + 30;
@@ -853,6 +1040,31 @@ static void handle(Req *q)
         json_free(j);
         if (!ok) { reply_err(q->fd, 400, "action failed"); return; }
         reply_json(q->fd, status_json());
+    } else if (!strcmp(p, "/api/notify-test")) {
+        /* a real message with sample data and the live camera; the macro is not run */
+        Config c;
+        char *text, *body, file[256], why[160];
+        int it, layer, layers, sent;
+        double secs, score;
+        Json *j;
+        pthread_mutex_lock(&mu);
+        c = CFG;
+        snprintf(file, sizeof(file), "%s", S.filename[0] ? S.filename : "test.gcode");
+        layer = S.layer > 0 ? S.layer : 12;
+        layers = S.layer > 0 ? S.layers : 200;
+        secs = S.print_time >= 1 ? S.print_time : 4980;
+        score = c.threshold;
+        pthread_mutex_unlock(&mu);
+        it = msg_italian(&c);
+        text = notifier_text(&c, it, score, "risk", file, layer, layers, secs);
+        body = notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL, c.nt_photo);
+        sent = notifier_post(body, why, sizeof(why));
+        free(text);
+        free(body);
+        j = jobj();
+        jset(j, "sent", jbool(sent));
+        jset(j, "reason", jstr(why));
+        reply_json(q->fd, j);
     } else if (!strcmp(p, "/api/test")) {
         /* score the current frame with the saved settings, no action */
         Config c;

@@ -15,7 +15,11 @@ NCNN_INST="$B/ncnn-$NCNN_TAG"
 if [ ! -f "$NCNN_INST/lib/libncnn.a" ]; then
     command -v cmake >/dev/null || { echo "install cmake: sudo apt install -y cmake"; exit 1; }
     rm -rf "$B/ncnn" "$B/ncnn-build"
-    git clone -q --depth 1 --branch "$NCNN_TAG" https://github.com/Tencent/ncnn.git "$B/ncnn"
+    if [ -f "$HERE/ncnn-$NCNN_TAG.tar.gz" ]; then      # offline (proxy, no internet)
+        tar xzf "$HERE/ncnn-$NCNN_TAG.tar.gz" -C "$B"
+    else
+        git clone -q --depth 1 --branch "$NCNN_TAG" https://github.com/Tencent/ncnn.git "$B/ncnn"
+    fi
     cat > "$B/tc.cmake" <<TCE
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR mips)

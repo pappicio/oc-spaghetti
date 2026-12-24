@@ -112,6 +112,23 @@ canvas{width:100%;display:block}
       <p class="mut small" data-t="tip"></p>
     </div>
     <div class="card" style="margin-top:14px">
+      <h2>OpenCreator Notifier</h2>
+      <div class="grid">
+        <label class="full"><span class="row"><input type="checkbox" id="nt_enabled"> <span data-t="nt_enabled"></span></span></label>
+        <label class="full"><span data-t="nt_macro"></span><input id="nt_macro" maxlength="120" placeholder="LED_ALLARME" autocomplete="off"></label>
+        <label class="full"><span data-t="nt_text"></span><textarea id="nt_text" rows="2" maxlength="300"></textarea></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_risk"> <span data-t="nt_risk"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_file"> <span data-t="nt_file"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_layer"> <span data-t="nt_layer"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_time"> <span data-t="nt_time"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_action"> <span data-t="nt_action"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_photo"> <span data-t="nt_photo"></span></span></label>
+        <label class="full"><span class="row"><input type="checkbox" id="nt_extra"> <span data-t="nt_extra"></span></span></label>
+      </div>
+      <div class="btns"><button class="pri" id="nt_save" data-t="save"></button><button id="nt_test" data-t="nt_test"></button></div>
+      <p class="mut small" data-t="nt_hint"></p>
+    </div>
+    <div class="card" style="margin-top:14px">
       <h2><span data-t="alerts"></span> <button id="clear" class="danger small" style="float:right" data-t="clear"></button></h2>
       <div class="gallery" id="gallery"></div>
     </div>
@@ -125,7 +142,11 @@ canvas{width:100%;display:block}
 <div id="toast"></div>
 <script>
 const T={
-it:{ignore:"Ignora fino a fine stampa",watch:"Riattiva controllo",stop:"Ferma controllo",start:"Avvia controllo ora",resume:"Riprendi stampa",
+it:{nt_enabled:"Invia notifiche",nt_macro:"Macro da eseguire (facoltativa, in più rispetto all'azione scelta sopra)",nt_text:"Testo da inviare",nt_ph:"Possibili spaghetti!",
+nt_risk:"Percentuale di rischio",nt_file:"Nome del file",nt_layer:"Layer attuale / totale",nt_time:"Tempo di stampa",nt_action:"Azione eseguita",nt_photo:"Allega screenshot (il fotogramma dell'allarme)",nt_extra:"Altri avvisi: ugelli spenti, pausa non riuscita",
+nt_test:"Prova notifica",nt_hint:"Serve OpenCreator Notifier 0.8.0 o successivo. La pausa resta diretta: funziona anche se il notifier è spento. La prova salva, poi invia il messaggio senza eseguire la macro.",nt_sent:"Notifica inviata al notifier",nt_fail:"Non inviata: ",
+nt_r:{disabled:"plugin disattivato nella pagina del notifier",no_services:"nessun servizio attivo nel notifier",service_off:"notifier disattivato"},
+ignore:"Ignora fino a fine stampa",watch:"Riattiva controllo",stop:"Ferma controllo",start:"Avvia controllo ora",resume:"Riprendi stampa",
 test:"Prova sul fotogramma",roi_edit:"Modifica zona",roi_done:"Fine modifica zona",history:"Storico",day_hint:"Rischio medio e massimo per minuto, ultime 24 ore (si azzera al riavvio).",
 settings:"Impostazioni",enabled:"Controllo attivo durante le stampe",model:"Modello",m_std:"Standard (più preciso)",m_light:"Light (più veloce)",
 interval:"Intervallo tra i controlli (s)",threshold:"Soglia di rischio",consecutive:"Fotogrammi di fila per l'allarme",cooldown:"Pausa tra due allarmi (s)",
@@ -139,7 +160,11 @@ cam_ok:"Camera ok",cam_bad:"Camera assente",moon_ok:"Moonraker ok",moon_bad:"Moo
 st_frames:"Fotogrammi",st_avg:"Rischio medio",st_peak:"Picco",st_above:"Sopra soglia",st_alerts:"Allarmi",st_speed:"Tempo/fotogramma",
 info:(s)=>`serie ${s.streak} · ${s.tiles||0} riquadri · decodifica ${s.decode_ms} ms + modello ${s.infer_ms} ms`+(s.cooldown_left>0?` · pausa allarmi ${Math.round(s.cooldown_left)} s`:"")+(s.safety_left>0?` · ugelli spenti tra ${Math.ceil(s.safety_left/60)} min`:""),
 testres:(r)=>`Rischio ${r.score.toFixed(3)} (${r.tiles} riquadri, ${r.decode_ms}+${r.infer_ms} ms)`},
-en:{ignore:"Ignore until print ends",watch:"Watch again",stop:"Stop detection",start:"Start detection now",resume:"Resume print",
+en:{nt_enabled:"Send notifications",nt_macro:"Macro to run (optional, on top of the action chosen above)",nt_text:"Message to send",nt_ph:"Possible print failure!",
+nt_risk:"Risk percentage",nt_file:"File name",nt_layer:"Current / total layer",nt_time:"Print time",nt_action:"Action taken",nt_photo:"Attach screenshot (the frame of the alert)",nt_extra:"Other warnings: nozzles off, pause not taken",
+nt_test:"Test notification",nt_hint:"Needs OpenCreator Notifier 0.8.0 or later. The pause stays direct: it works even if the notifier is off. The test saves, then sends the message without running the macro.",nt_sent:"Notification sent to the notifier",nt_fail:"Not sent: ",
+nt_r:{disabled:"plugin switched off in the notifier page",no_services:"no active service in the notifier",service_off:"notifier switched off"},
+ignore:"Ignore until print ends",watch:"Watch again",stop:"Stop detection",start:"Start detection now",resume:"Resume print",
 test:"Test current frame",roi_edit:"Edit region",roi_done:"Done editing",history:"History",day_hint:"Average and peak risk per minute, last 24 hours (cleared on restart).",
 settings:"Settings",enabled:"Detection active during prints",model:"Model",m_std:"Standard (more accurate)",m_light:"Light (faster)",
 interval:"Interval between checks (s)",threshold:"Risk threshold",consecutive:"Frames in a row to alert",cooldown:"Cooldown between alerts (s)",
@@ -158,18 +183,20 @@ let cfg=null,st=null,L="it",editing=false,drag=null;
 const DEF_Q=[49.1,20.9,92.2,27.4,52.0,75.3,7.4,29.5];
 function lang(){const v=cfg?cfg.lang:"auto";return v==="auto"?((navigator.language||"en").startsWith("it")?"it":"en"):v}
 function t(k){return (T[L]&&T[L][k])||T.en[k]||k}
-function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("b_roi").textContent=t(editing?"roi_done":"roi_edit")}
+function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("nt_text").placeholder=t("nt_ph");$("b_roi").textContent=t(editing?"roi_done":"roi_edit")}
 function toast(m){const e=$("toast");e.textContent=m;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2500)}
 async function api(p,body){const r=await fetch(p,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
-function fillForm(){for(const k of["interval","threshold","consecutive","cooldown","safe_minutes","custom_gcode","camera_grace","camera_url","moonraker_url","model","action"])$(k).value=cfg[k];
+const NT=["nt_enabled","nt_risk","nt_file","nt_layer","nt_time","nt_action","nt_photo","nt_extra"];
+function fillForm(){for(const k of NT)$(k).checked=!!cfg[k];for(const k of["nt_macro","nt_text","interval","threshold","consecutive","cooldown","safe_minutes","custom_gcode","camera_grace","camera_url","moonraker_url","model","action"])$(k).value=cfg[k];
 $("enabled").checked=cfg.enabled;$("camera_loss_pause").checked=cfg.camera_loss_pause;$("lang").value=cfg.lang;showRoi();actVis()}
 function actVis(){$("l_safe").style.display=$("action").value==="pause_safe"?"":"none";$("l_custom").style.display=$("action").value==="custom"?"":"none"}
 function pts(q){return [0,1,2,3].map(i=>q[2*i]+","+q[2*i+1]).join(" ")}
 function showRoi(){const q=cfg.quad;$("zone").setAttribute("points",pts(q));document.querySelectorAll(".h").forEach(h=>{const i=+h.dataset.i;h.style.left=q[2*i]+"%";h.style.top=q[2*i+1]+"%"});$("roi_txt").value=[0,1,2,3].map(i=>Math.round(q[2*i])+","+Math.round(q[2*i+1])).join("  ")}
 function readForm(){const o={enabled:$("enabled").checked,camera_loss_pause:$("camera_loss_pause").checked,quad:cfg.quad,lang:$("lang").value};
+for(const k of NT)o[k]=$(k).checked;
 for(const k of["interval","threshold","consecutive","cooldown","safe_minutes","camera_grace"])o[k]=parseFloat($(k).value);
-for(const k of["custom_gcode","camera_url","moonraker_url","model","action"])o[k]=$(k).value;return o}
-async function save(){try{cfg=await api("/api/config",readForm());fillForm();i18n();toast(t("saved"))}catch(e){toast("Error: "+e.message)}}
+for(const k of["nt_macro","nt_text","custom_gcode","camera_url","moonraker_url","model","action"])o[k]=$(k).value;return o}
+async function save(){try{cfg=await api("/api/config",readForm());fillForm();i18n();toast(t("saved"));return true}catch(e){toast("Error: "+e.message);return false}}
 function badge(txt,cls){return `<span class="badge ${cls||""}">${txt}</span>`}
 function renderStatus(){const s=st;$("ver").textContent="v"+s.version+" · "+s.mode;
 let w=!cfg.enabled?[t("s_dis"),"warn"]:s.ignored?[t("s_ign"),"warn"]:s.manual==="off"?[t("s_off"),"warn"]:s.watching?[t("s_watch"),"ok"]:[t("s_idle"),""];
@@ -207,7 +234,9 @@ $("b_test").onclick=async()=>{const o=$("testres");o.textContent="...";try{const
 if(r.best_tile&&r.best_tile.length===8){const tl=$("tilep");tl.setAttribute("points",pts(r.best_tile));tl.style.display="block"}}catch(e){o.textContent="Error: "+e.message}};
 $("b_roi").onclick=()=>{editing=!editing;$("camwrap").classList.toggle("edit",editing);i18n();if(!editing)save()};
 $("roi_reset").onclick=()=>{cfg.quad=DEF_Q.slice();showRoi()};
-$("save").onclick=save;$("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18n();renderStatus&&st&&renderStatus()};
+$("save").onclick=save;$("nt_save").onclick=save;
+$("nt_test").onclick=async()=>{if(!await save())return;try{const r=await api("/api/notify-test",{});toast(r.sent?t("nt_sent"):t("nt_fail")+(t("nt_r")[r.reason]||r.reason))}catch(e){toast("Error: "+e.message)}};
+$("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18n();renderStatus&&st&&renderStatus()};
 $("clear").onclick=async()=>{if(!confirm(t("clear")+"?"))return;await api("/api/alerts/clear",{});loadAlerts()};
 const cw=$("camwrap");cw.addEventListener("mousedown",roiStart);window.addEventListener("mousemove",roiMove);window.addEventListener("mouseup",roiEnd);
 cw.addEventListener("touchstart",roiStart,{passive:false});window.addEventListener("touchmove",roiMove,{passive:false});window.addEventListener("touchend",roiEnd);

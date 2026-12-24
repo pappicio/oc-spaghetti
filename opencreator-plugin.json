@@ -2,7 +2,7 @@
   "id": "oc-spaghetti",
   "name": "OC Spaghetti",
   "author": "pappicio",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Print failure (spaghetti) detection on the Creator 5, native C with the PrintGuard models on NCNN with MSA SIMD. Pause, cancel, alert or nozzles off after a timeout. Web page on port 8793.",
   "startup": [
     {

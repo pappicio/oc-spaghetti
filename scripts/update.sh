@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+PLUGIN_DIR="${OC_PLUGIN_DIR:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+. "$PLUGIN_DIR/scripts/common.sh"
+oc_check
+[ ! -e "$OTHER_DIR" ] ||
+    echo "[OC Spaghetti] WARNING: $OTHER_NAME is installed too. Keep only one: oc-plugin remove $OTHER_ID"
+oc_setup
+exit 0

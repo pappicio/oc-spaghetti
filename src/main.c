@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.3.0"
+#define VERSION "0.3.1"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */

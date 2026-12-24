@@ -16,6 +16,50 @@ generic MIPS build.
 The model is loaded only while a print is running and is freed afterwards. The daemon runs at the
 lowest CPU priority (`nice 19`), so Klipper always comes first.
 
+## Only one spaghetti detector: c5-ai or OC Spaghetti
+
+> **WARNING: OC Spaghetti and [Creator 5 AI (c5-ai)](https://github.com/FlashForge-C5-Modding-Group/c5-ai)
+> cannot be installed together.** They do the same job: both read the printer camera and both can act on
+> the print, so you would get double alerts and double pauses, and spend CPU and RAM twice. Choose one.
+
+If c5-ai (plugin id `sep-ai`) is on the printer, also when it is disabled, the installer stops and asks:
+
+```text
+[OC Spaghetti] Creator 5 AI (c5-ai) is already installed.
+Remove Creator 5 AI (c5-ai) and go on? Its settings and photos are kept. [y/N]:
+```
+
+- **`y`**: runs `oc-plugin remove sep-ai --keep-data`, then goes on with the installation.
+- **`n`, or just Enter**: c5-ai stays as it is and OC Spaghetti is **not** installed.
+- **No terminal to ask on**: OC Spaghetti is not installed. Run `oc-plugin remove sep-ai`, then install again.
+
+An update of OC Spaghetti never removes anything: if it finds c5-ai it only prints a warning.
+The check is made when OC Spaghetti is installed. **c5-ai does not check for OC Spaghetti**, so to go back
+to c5-ai remove this one first:
+
+```sh
+oc-plugin remove oc-spaghetti
+oc-plugin install sep-ai
+```
+
+## Install
+
+On the Creator, over SSH, in SoC or in tunneled mode (never on the SBC):
+
+```sh
+oc-plugin install https://github.com/pappicio/oc-spaghetti
+```
+
+Update with `oc-plugin update oc-spaghetti`, remove with `oc-plugin remove oc-spaghetti`: settings and
+alert snapshots stay in `/usr/data/opencreator/oc_spaghetti_data` (delete it to start from zero).
+
+First steps:
+
+1. Open `http://<printer IP>:8793/` and check that the camera image is live.
+2. Drag the 4 corners of the watched zone onto the bed.
+3. Leave the action on **Alert only** for a few prints and look at the history.
+4. If there are no false alarms, choose pause, cancel or your G-code.
+
 ## Features
 
 - Watches only while Klipper is really printing (not during heating and homing before the first layer).

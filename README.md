@@ -1,5 +1,7 @@
 # OC Spaghetti
 
+<img src="https://repository-images.githubusercontent.com/1504799706/b2ff8b31-99b2-4e4a-9bbf-aed744947c43" alt="OC Spaghetti" width="700">
+
 OpenCreator plugin for the **Flashforge Creator 5 / 5 Pro**: detects failed prints ("spaghetti",
 detached parts) from the printer camera and pauses, cancels or alerts. Everything runs **on the
 printer**, in native C, with no cloud and no Python.

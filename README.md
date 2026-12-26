@@ -6,6 +6,11 @@ OpenCreator plugin for the **Flashforge Creator 5 / 5 Pro**: detects failed prin
 detached parts) from the printer camera and pauses, cancels or alerts. Everything runs **on the
 printer**, in native C, with no cloud and no Python.
 
+> **Disclaimer:** use this plugin at your own risk. It can miss failed prints, and it can warn about, pause or cancel
+> good ones. It is not a safety device: do not rely on it to prevent fire, damage or injury, and do not leave the
+> printer unattended because of it. The author takes no responsibility for any damage to the printer, to prints, to
+> property or to people, caused by using it or by its not working.
+
 - **Based on [PrintGuard](https://github.com/oliverbravery/PrintGuard)**: it uses its detection models.
 - **Works with [OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**: alerts with the
   photo on Telegram, Discord, email, ntfy and more, **15 providers** in all.
@@ -90,7 +95,7 @@ The alert is also written in the console with `RESPOND`; with *pause* the notifi
 Like every vision model it can miss failures and give false alarms (PrintGuard's own test:
 the Light model caught 10 of 20 failed prints with no false alarm on 70 good ones). **It does not
 replace watching your printer.** Start with "Alert only", check the history on a few prints, then
-choose the action. No responsibility is taken for damage or failed prints.
+choose the action. See the disclaimer at the top.
 
 ## Build (Ubuntu VM with the Ingenic toolchain)
 

@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.4.0"
+#define VERSION "0.3.1"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -258,21 +258,6 @@ static int tunneled(void)
 
 /* ------------------------------------------------------------------ moonraker */
 
-/* SBC from api-server's remote_host, else its name. v6: brackets needed. 0 ok */
-static int sbc_ip(char *ip, size_t sz, int *v6)
-{
-    char *t = read_file(API_CONFIG, NULL, 1 << 20), host[256] = "";
-    if (t) {
-        Json *j = json_parse(t, strlen(t), NULL, 0);
-        snprintf(host, sizeof(host), "%s", j ? jstr_or(j, "remote_host", "") : "");
-        str_trim(host);
-        json_free(j);
-        free(t);
-    }
-    *v6 = 0;
-    return resolve_host_ip(host[0] ? host : "opencreatorsbc.local", ip, sz, v6);
-}
-
 static void moonraker_base(const Config *c, char *out, size_t sz)
 {
     static char cached[256];
@@ -285,12 +270,20 @@ static void moonraker_base(const Config *c, char *out, size_t sz)
         snprintf(out, sz, "http://127.0.0.1:7125");
         return;
     }
-    if (!cached[0] || mono() - at > 60) {
-        char ip[64];
-        int v6;
+    if (!cached[0] || mono() - at > 60) {           /* SBC from api-server's remote_host */
+        char *t = read_file(API_CONFIG, NULL, 1 << 20), ip[64];
+        int v6 = 0;
         at = mono();
-        if (sbc_ip(ip, sizeof(ip), &v6) == 0)
-            snprintf(cached, sizeof(cached), v6 ? "http://[%s]:7125" : "http://%s:7125", ip);
+        if (t) {
+            Json *j = json_parse(t, strlen(t), NULL, 0);
+            char host[256];
+            snprintf(host, sizeof(host), "%s", j ? jstr_or(j, "remote_host", "") : "");
+            str_trim(host);
+            if (host[0] && resolve_host_ip(host, ip, sizeof(ip), &v6) == 0)
+                snprintf(cached, sizeof(cached), v6 ? "http://[%s]:7125" : "http://%s:7125", ip);
+            json_free(j);
+            free(t);
+        }
         if (!cached[0]) snprintf(cached, sizeof(cached), "http://opencreatorsbc.local:7125");
     }
     snprintf(out, sz, "%s", cached);
@@ -414,8 +407,8 @@ static void alert_save(const unsigned char *jpeg, size_t len, double score, cons
 
 /* ------------------------------------------------------------------ OpenCreator Notifier */
 
-/* Looked for at every message: opencreator_notifier (0.8.0+) here on the Creator, or oc-tunneled-notifier on the SBC. */
-#define NOTIFIER_IMAGE_MAX (2 * 1024 * 1024)
+/* The notifier (0.8.0+) listens on the Creator in SoC and tunneled mode. Missing or old: ignored. */
+#define NOTIFIER_URL "http://127.0.0.1:8888/api/plugin-event"
 #define NOTIFIER_CONFIG "/usr/data/opencreator/opencreator_notifier_data/config.json"
 
 /* language of the messages: the page one, or the notifier one when "auto" */
@@ -433,88 +426,13 @@ static int msg_italian(const Config *c)
     return it;
 }
 
-/* 1 if a notifier answers there. The ones before 0.10 do not know this page: any answer will do (any = 1) */
-static int notifier_at(const char *base, int any)
-{
-    char url[128];
-    HttpResp r;
-    int ok;
-    snprintf(url, sizeof(url), "%s/api/host", base);
-    ok = http_request("GET", url, NULL, NULL, 0, 4, 65536, &r) == 0 &&
-         (any || (r.status == 200 && r.body && strstr(r.body, "\"opencreator_notifier\"")));
-    http_resp_free(&r);
-    return ok;
-}
-
-/* base address of the notifier. In tunneled mode the one of the SBC comes first: the other keeps quiet. 0 found */
-static int notifier_find(char *base, size_t sz, int *remote)
-{
-    int k, t = tunneled(), v6;
-    char ip[64];
-    for (k = 0; k < 2; k++) {
-        *remote = t ? !k : k;
-        if (!*remote) snprintf(base, sz, "http://127.0.0.1:8888");
-        else if (sbc_ip(ip, sizeof(ip), &v6) != 0) continue;
-        else snprintf(base, sz, v6 ? "http://[%s]:8888" : "http://%s:8888", ip);
-        if (notifier_at(base, !*remote)) return 0;
-    }
-    return -1;
-}
-
-/* the SBC cannot read the files of the printer: the picture travels in the message */
-static void notifier_embed(Json *j)
-{
-    static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    const char *path = jstr_or(j, "image", "");
-    unsigned char *d;
-    char *out, *o;
-    size_t n = 0, k;
-    if (!*path) return;
-    d = (unsigned char *)read_file(path, &n, NOTIFIER_IMAGE_MAX + 1);
-    jdel(j, "image");
-    out = d && n && n <= NOTIFIER_IMAGE_MAX ? malloc((n + 2) / 3 * 4 + 1) : NULL;
-    if (!out) {
-        jset(j, "photo", jbool(1));     /* the camera now, better than nothing */
-    } else {
-        for (o = out, k = 0; k < n; k += 3) {
-            unsigned v = d[k] << 16 | (k + 1 < n ? d[k + 1] << 8 : 0) | (k + 2 < n ? d[k + 2] : 0);
-            *o++ = A[v >> 18];
-            *o++ = A[v >> 12 & 63];
-            *o++ = k + 1 < n ? A[v >> 6 & 63] : '=';
-            *o++ = k + 2 < n ? A[v & 63] : '=';
-        }
-        jset(j, "image_base64", jstrn(out, (size_t)(o - out)));
-        free(out);
-    }
-    free(d);
-}
-
-/* 1 queued, 0 not sent (why filled). Takes msg */
-static int notifier_post(Json *msg, char *why, size_t sz)
+/* 1 queued, 0 not sent (why filled) */
+static int notifier_post(const char *body, char *why, size_t sz)
 {
     HttpResp r;
-    int ok = 0, remote, rc;
-    char base[96], url[128], *body, *macro = NULL;
-    size_t n;
+    int ok = 0;
     why[0] = 0;
-    if (notifier_find(base, sizeof(base), &remote) != 0) {
-        snprintf(why, sz, "not_found");
-        json_free(msg);
-        return 0;
-    }
-    if (remote) {
-        notifier_embed(msg);
-        if (!tunneled() && jget(msg, "macro")) {     /* the SBC would run it on its own Klipper, not on this printer */
-            macro = xstrdup(jstr_or(msg, "macro", ""));
-            jdel(msg, "macro");
-        }
-    }
-    body = json_dump(msg, -1, 0, &n);
-    json_free(msg);
-    snprintf(url, sizeof(url), "%s/api/plugin-event", base);
-    rc = http_request("POST", url, "Content-Type: application/json\r\n", body, n, 12, 65536, &r);
-    free(body);
-    if (rc != 0) {
+    if (http_request("POST", NOTIFIER_URL, "Content-Type: application/json\r\n", body, strlen(body), 12, 65536, &r) != 0) {
         snprintf(why, sz, "%s", r.err[0] ? r.err : "not answering");
     } else {
         Json *j = json_parse(r.body, r.len, NULL, 0);
@@ -525,21 +443,22 @@ static int notifier_post(Json *msg, char *why, size_t sz)
         json_free(j);
     }
     http_resp_free(&r);
-    if (macro) moonraker_gcode("http://127.0.0.1:7125", macro);
-    free(macro);
     return ok;
 }
 
-static Json *notifier_body(const char *title, const char *text, const char *macro, const char *image, int photo)
+static char *notifier_body(const char *title, const char *text, const char *macro, const char *image, int photo)
 {
     Json *j = jobj();
+    char *s;
     jset(j, "source", jstr("oc-spaghetti"));
     jset(j, "title", jstr(title));
     jset(j, "message", jstr(text));
     if (macro && *macro) jset(j, "macro", jstr(macro));
     if (image && *image) jset(j, "image", jstr(image));
     else jset(j, "photo", jbool(photo));
-    return j;
+    s = json_dump(j, -1, 0, NULL);
+    json_free(j);
+    return s;
 }
 
 static void *notifier_thread(void *arg)
@@ -547,18 +466,19 @@ static void *notifier_thread(void *arg)
     char why[160];
     if (notifier_post(arg, why, sizeof(why))) LOGI("notifier: queued");
     else LOGW("notifier: not sent (%s)", why);
+    free(arg);
     return NULL;
 }
 
-/* in background: pausing the printer never waits for the notifier. Takes msg */
-static void notifier_async(Json *msg)
+/* in background: pausing the printer never waits for the notifier. Takes body */
+static void notifier_async(char *body)
 {
     pthread_t t;
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_attr_setstacksize(&at, 128 * 1024);
-    if (pthread_create(&t, &at, notifier_thread, msg) != 0) { LOGW("notifier: no thread"); json_free(msg); }
+    if (pthread_create(&t, &at, notifier_thread, body) != 0) { LOGW("notifier: no thread"); free(body); }
     pthread_attr_destroy(&at);
 }
 
@@ -1123,7 +1043,7 @@ static void handle(Req *q)
     } else if (!strcmp(p, "/api/notify-test")) {
         /* a real message with sample data and the live camera; the macro is not run */
         Config c;
-        char *text, file[256], why[160];
+        char *text, *body, file[256], why[160];
         int it, layer, layers, sent;
         double secs, score;
         Json *j;
@@ -1137,9 +1057,10 @@ static void handle(Req *q)
         pthread_mutex_unlock(&mu);
         it = msg_italian(&c);
         text = notifier_text(&c, it, score, "risk", file, layer, layers, secs);
-        sent = notifier_post(notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL,
-                                           c.nt_photo), why, sizeof(why));
+        body = notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL, c.nt_photo);
+        sent = notifier_post(body, why, sizeof(why));
         free(text);
+        free(body);
         j = jobj();
         jset(j, "sent", jbool(sent));
         jset(j, "reason", jstr(why));

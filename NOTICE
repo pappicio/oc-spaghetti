@@ -4,6 +4,8 @@ Detection models: PrintGuard Standard (ConvNeXt-Atto) and Light (MobileNetV4-Con
 Copyright (C) 2026 Oliver Bravery - https://github.com/oliverbravery/PrintGuard
 Used under AGPL-3.0-only with the PrintGuard attribution requirement: see models/LICENSE-PrintGuard.md.
 The weights are unmodified; they were only converted from ONNX to the NCNN format (pnnx, fp32).
+The PrintGuard weights are fine-tuned from timm pretrained weights (convnext_atto.d2_in1k and
+mobilenetv4_conv_small.e3600_r256_in1k), Apache-2.0 - https://github.com/huggingface/pytorch-image-models
 
 NCNN - Tencent, BSD 3-Clause - https://github.com/Tencent/ncnn (licence: licenses/LICENSE-ncnn.txt)
 stb_image - Sean Barrett, public domain / MIT - https://github.com/nothings/stb (licence at the end of src/stb_image.h)

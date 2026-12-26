@@ -64,7 +64,6 @@ oc_setup() {
     grep -qw msa /proc/cpuinfo || echo "[OC Spaghetti] WARNING: this CPU does not report MSA, the binary needs it."
     # files keep the modes they have in git: changing them here would leave local changes in the
     # checkout and break "oc-plugin update". The scripts are run with sh, only the binary needs it.
-    [ -x "$BIN" ] || chmod 755 "$BIN" 2>/dev/null || true
     mkdir -p "$DATA_DIR/alerts"
 
     SOC_IP="$(soc_ip)"

@@ -5,5 +5,7 @@ PLUGIN_DIR="${OC_PLUGIN_DIR:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 oc_check
 [ ! -e "$OTHER_DIR" ] ||
     echo "[OC Spaghetti] WARNING: $OTHER_NAME is installed too. Keep only one: oc-plugin remove $OTHER_ID"
+# Other side (SoC / SBC), mDNS, API Server and Mode Monitor: asks, and installs only what is missing. Never fatal.
+sh "$PLUGIN_DIR/scripts/oc-peer.sh" soc --update || true
 oc_setup
 exit 0

@@ -78,8 +78,12 @@ Bark, Discord, Email (SMTP), Google Chat, Gotify, Home Assistant, Matrix, Matter
 Prowl, Pushover, Pushsafer, Slack, Telegram.
 
 ```sh
-oc-plugin install https://github.com/pappicio/opencreator_notifier
+oc-plugin install https://github.com/pappicio/opencreator_notifier     # on the printer: SoC and tunneled mode
+oc-plugin install https://github.com/pappicio/oc-tunneled-notifier     # or on the SBC: tunneled mode only
 ```
+
+One of the two is enough. From 0.4.0 OC Spaghetti finds it by itself at every message, on the printer or on the SBC
+(address of the SBC: `remote_host` of API Server, else `opencreatorsbc.local`).
 
 Set up your providers in the notifier page. The notifier is optional: without it OC Spaghetti still detects,
 pauses and cancels, it just does not send messages to your phone.

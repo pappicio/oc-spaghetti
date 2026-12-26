@@ -6,9 +6,19 @@ OpenCreator plugin for the **Flashforge Creator 5 / 5 Pro**: detects failed prin
 detached parts) from the printer camera and pauses, cancels or alerts. Everything runs **on the
 printer**, in native C, with no cloud and no Python.
 
-It uses the **PrintGuard** detection models by Oliver Bravery (Standard and Light) on
-**NCNN built with MSA**, the SIMD unit of the Creator's XBurst2 CPU: about 4 times faster than a
-generic MIPS build.
+- **Based on [PrintGuard](https://github.com/oliverbravery/PrintGuard)**: it uses its detection models.
+- **An alternative to [Creator 5 AI (c5-ai)](https://github.com/FlashForge-C5-Modding-Group/c5-ai)**: one or
+  the other, never both. If c5-ai is installed, the installer asks to remove it; if you say no,
+  OC Spaghetti is not installed.
+- **Works with [OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**: alerts with the
+  photo on Telegram, Discord, email, ntfy and more, **15 providers** in all.
+
+## Where it comes from
+
+The detection models (Standard and Light) come from **PrintGuard** by Oliver Bravery. The weights are
+unmodified, only converted from ONNX to NCNN. Around them, OC Spaghetti is a native C daemon with its own web
+page, made for the Creator 5: the models run on [NCNN](https://github.com/Tencent/ncnn) **built with MSA**,
+the SIMD unit of the Creator's XBurst2 CPU, about 4 times faster than a generic MIPS build.
 
 | Model | Time per frame (Creator 5, MSA) | RAM while printing |
 |---|---|---|
@@ -18,7 +28,7 @@ generic MIPS build.
 The model is loaded only while a print is running and is freed afterwards. The daemon runs at the
 lowest CPU priority (`nice 19`), so Klipper always comes first.
 
-## Only one spaghetti detector: c5-ai or OC Spaghetti
+## Alternative to c5-ai: only one can be installed
 
 > **WARNING: OC Spaghetti and [Creator 5 AI (c5-ai)](https://github.com/FlashForge-C5-Modding-Group/c5-ai)
 > cannot be installed together.** They do the same job: both read the printer camera and both can act on
@@ -80,7 +90,20 @@ Settings: `/usr/data/opencreator/oc_spaghetti_data/config.json`; snapshots in `a
 
 ## Notifications
 
-With OpenCreator Notifier 0.8.0+ the "OpenCreator Notifier" card sends your own text, with optional risk, file,
+OC Spaghetti connects to **[OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**, which
+delivers the alerts through **15 providers**:
+
+Bark, Discord, Email (SMTP), Google Chat, Gotify, Home Assistant, Matrix, Mattermost, Microsoft Teams, ntfy,
+Prowl, Pushover, Pushsafer, Slack, Telegram.
+
+```sh
+oc-plugin install https://github.com/pappicio/opencreator_notifier
+```
+
+Set up your providers in the notifier page. The notifier is optional: without it OC Spaghetti still detects,
+pauses and cancels, it just does not send messages to your phone.
+
+With version 0.8.0+ the "OpenCreator Notifier" card of the OC Spaghetti page sends your own text, with optional risk, file,
 layer, print time, action and the frame of the alert, and can run a macro. Nothing to create in the notifier.
 The action (pause, cancel...) never goes through the notifier, so it works even if that is off.
 The alert is also written in the console with `RESPOND`; with *pause* the notifier may send its usual

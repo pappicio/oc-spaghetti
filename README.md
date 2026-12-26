@@ -7,9 +7,6 @@ detached parts) from the printer camera and pauses, cancels or alerts. Everythin
 printer**, in native C, with no cloud and no Python.
 
 - **Based on [PrintGuard](https://github.com/oliverbravery/PrintGuard)**: it uses its detection models.
-- **An alternative to [Creator 5 AI (c5-ai)](https://github.com/FlashForge-C5-Modding-Group/c5-ai)**: one or
-  the other, never both. If c5-ai is installed, the installer asks to remove it; if you say no,
-  OC Spaghetti is not installed.
 - **Works with [OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**: alerts with the
   photo on Telegram, Discord, email, ntfy and more, **15 providers** in all.
 
@@ -28,31 +25,10 @@ the SIMD unit of the Creator's XBurst2 CPU, about 4 times faster than a generic 
 The model is loaded only while a print is running and is freed afterwards. The daemon runs at the
 lowest CPU priority (`nice 19`), so Klipper always comes first.
 
-## Alternative to c5-ai: only one can be installed
+## Only one spaghetti detector at a time
 
-> **WARNING: OC Spaghetti and [Creator 5 AI (c5-ai)](https://github.com/FlashForge-C5-Modding-Group/c5-ai)
-> cannot be installed together.** They do the same job: both read the printer camera and both can act on
-> the print, so you would get double alerts and double pauses, and spend CPU and RAM twice. Choose one.
-
-If c5-ai (plugin id `sep-ai`) is on the printer, also when it is disabled, the installer stops and asks:
-
-```text
-[OC Spaghetti] Creator 5 AI (c5-ai) is already installed.
-Remove Creator 5 AI (c5-ai) and go on? Its settings and photos are kept. [y/N]:
-```
-
-- **`y`**: runs `oc-plugin remove sep-ai --keep-data`, then goes on with the installation.
-- **`n`, or just Enter**: c5-ai stays as it is and OC Spaghetti is **not** installed.
-- **No terminal to ask on**: OC Spaghetti is not installed. Run `oc-plugin remove sep-ai`, then install again.
-
-An update of OC Spaghetti never removes anything: if it finds c5-ai it only prints a warning.
-The check is made when OC Spaghetti is installed. **c5-ai does not check for OC Spaghetti**, so to go back
-to c5-ai remove this one first:
-
-```sh
-oc-plugin remove oc-spaghetti
-oc-plugin install sep-ai
-```
+This plugin cannot be installed together with `sep-ai`, because both use the same camera. The installer asks which one
+to keep, and removes nothing without a yes.
 
 ## Install
 
@@ -146,7 +122,7 @@ machines, and installs the missing ones:
 
 For itself, this plugin also installs or checks:
 
-- if Creator 5 AI (`sep-ai`) is installed it asks to remove it: only one of the two can work
+- if `sep-ai` is installed, asks which one to keep
 - the Mainsail menu entry
 
 - **At install** it asks if an SBC is connected. If yes, it asks IP address (suggested when `opencreatorsbc.local` answers), user `[pi]`,

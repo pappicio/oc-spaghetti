@@ -35,6 +35,19 @@ lowest CPU priority (`nice 19`), so Klipper always comes first.
 This plugin cannot be installed together with `sep-ai`, because both use the same camera. The installer asks which one
 to keep, and removes nothing without a yes.
 
+## Printer or SBC?
+
+There is a version for the SBC too, [oc-tunneled-spaghetti](https://github.com/pappicio/oc-tunneled-spaghetti), in Python: nothing runs on the
+printer. **Only one of the two is installed**, and this installer asks:
+
+| Printer | With an SBC | Without |
+|---|---|---|
+| **512 MB** | asks: here or on the SBC | installs here |
+| **256 MB** | goes on the SBC, after a yes | stops: not enough memory |
+
+If you choose the SBC, it is installed there from here: without a password after `oc-plugin link`, else over SSH. If the SBC already has
+it, this installer says so and stops. Updates never ask and never stop.
+
 ## Install
 
 On the Creator, over SSH, in SoC or in tunneled mode (never on the SBC):

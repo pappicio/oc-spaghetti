@@ -92,7 +92,7 @@ Prowl, Pushover, Pushsafer, Slack, Telegram.
 
 ```sh
 oc-plugin install https://github.com/pappicio/opencreator_notifier     # on the printer: SoC and tunneled mode
-oc-plugin install https://github.com/pappicio/oc-tunneled-notifier     # or on the SBC: tunneled mode only
+oc-plugin install https://github.com/pappicio/oc-tunneled-notifier     # or on the SBC
 ```
 
 One of the two is enough. From 0.4.0 OC Spaghetti finds it by itself at every message, on the printer or on the SBC

@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.4.0"
+#define VERSION "0.4.2"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -560,6 +560,44 @@ static void notifier_async(Json *msg)
     pthread_attr_setstacksize(&at, 128 * 1024);
     if (pthread_create(&t, &at, notifier_thread, msg) != 0) { LOGW("notifier: no thread"); json_free(msg); }
     pthread_attr_destroy(&at);
+}
+
+typedef struct { char base[256], text[160], macro[128]; } ConsoleTest;
+
+static void *console_thread(void *arg)
+{
+    ConsoleTest *t = arg;
+    moonraker_gcode(t->base, t->text);
+    if (t->macro[0]) moonraker_gcode(t->base, t->macro);
+    free(t);
+    return NULL;
+}
+
+/* Test of the page: the text in the console of Mainsail and the macro, in background. The macro only with the printer at
+   rest, and never one that pauses, cancels or stops. Returns what happens to the macro: run | busy | skipped | "" (none) */
+static const char *console_test(const Config *c, const char *pstate)
+{
+    static const char *const NEVER[] = {"PAUSE", "CANCEL_PRINT", "M25", "M112"};
+    const char *m = c->nt_macro + strspn(c->nt_macro, " \t;"), *run = "";
+    size_t n = strcspn(m, " \t;"), k;
+    ConsoleTest *t = calloc(1, sizeof(*t));
+    pthread_t id;
+    pthread_attr_t at;
+    if (*m) {
+        run = !strcmp(pstate, "standby") || !strcmp(pstate, "complete") || !strcmp(pstate, "cancelled") ? "run" : "busy";
+        for (k = 0; k < sizeof(NEVER) / sizeof(NEVER[0]); k++)
+            if (n == strlen(NEVER[k]) && !strncasecmp(m, NEVER[k], n)) run = "skipped";
+    }
+    if (!t) return run;
+    moonraker_base(c, t->base, sizeof(t->base));
+    snprintf(t->text, sizeof(t->text), "RESPOND TYPE=error MSG=\"oc-spaghetti: TEST, print failure detected (risk %.2f)\"", c->threshold);
+    if (!strcmp(run, "run")) snprintf(t->macro, sizeof(t->macro), "%s", c->nt_macro);
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 128 * 1024);
+    if (pthread_create(&id, &at, console_thread, t) != 0) { LOGW("test: no thread"); free(t); }
+    pthread_attr_destroy(&at);
+    return run;
 }
 
 /* the text of the page plus the ticked details. why: risk | camera */
@@ -1121,9 +1159,10 @@ static void handle(Req *q)
         if (!ok) { reply_err(q->fd, 400, "action failed"); return; }
         reply_json(q->fd, status_json());
     } else if (!strcmp(p, "/api/notify-test")) {
-        /* a real message with sample data and the live camera; the macro is not run */
+        /* what an alert shows: console and macro (console_test), then a real message with sample data and the live camera */
         Config c;
-        char *text, file[256], why[160];
+        char *text, file[256], why[160], pstate[24];
+        const char *run;
         int it, layer, layers, sent;
         double secs, score;
         Json *j;
@@ -1134,8 +1173,10 @@ static void handle(Req *q)
         layers = S.layer > 0 ? S.layers : 200;
         secs = S.print_time >= 1 ? S.print_time : 4980;
         score = c.threshold;
+        snprintf(pstate, sizeof(pstate), "%s", S.pstate);
         pthread_mutex_unlock(&mu);
         it = msg_italian(&c);
+        run = console_test(&c, pstate);
         text = notifier_text(&c, it, score, "risk", file, layer, layers, secs);
         sent = notifier_post(notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL,
                                            c.nt_photo), why, sizeof(why));
@@ -1143,6 +1184,7 @@ static void handle(Req *q)
         j = jobj();
         jset(j, "sent", jbool(sent));
         jset(j, "reason", jstr(why));
+        jset(j, "macro", jstr(run));
         reply_json(q->fd, j);
     } else if (!strcmp(p, "/api/test")) {
         /* score the current frame with the saved settings, no action */

@@ -144,7 +144,7 @@ canvas{width:100%;display:block}
 const T={
 it:{nt_enabled:"Invia notifiche",nt_macro:"Macro da eseguire (facoltativa, in più rispetto all'azione scelta sopra)",nt_text:"Testo da inviare",nt_ph:"Possibili spaghetti!",
 nt_risk:"Percentuale di rischio",nt_file:"Nome del file",nt_layer:"Layer attuale / totale",nt_time:"Tempo di stampa",nt_action:"Azione eseguita",nt_photo:"Allega screenshot (il fotogramma dell'allarme)",nt_extra:"Altri avvisi: ugelli spenti, pausa non riuscita",
-nt_test:"Prova notifica",nt_hint:"Serve OpenCreator Notifier 0.8.0 o successivo sulla stampante, oppure OC Tunneled Notifier sull'SBC: viene trovato da solo. La pausa resta diretta: funziona anche se il notifier è spento. La prova salva, poi invia il messaggio senza eseguire la macro.",nt_sent:"Notifica inviata al notifier",nt_fail:"Non inviata: ",
+nt_test:"Prova notifica",nt_hint:"Serve OpenCreator Notifier 0.8.0 o successivo sulla stampante, oppure OC Tunneled Notifier sull'SBC: viene trovato da solo. La pausa resta diretta: funziona anche se il notifier è spento. La prova salva, invia il messaggio e scrive nella console di Mainsail; la macro parte solo a stampante ferma, e mai se è PAUSE o CANCEL_PRINT.",nt_m:{run:". Macro lanciata",busy:". Macro non lanciata: la stampante non è ferma",skipped:". Macro non lanciata: nella prova questa no"},nt_sent:"Notifica inviata al notifier",nt_fail:"Non inviata: ",
 nt_r:{not_found:"nessun notifier trovato, né sulla stampante né sull'SBC",disabled:"plugin disattivato nella pagina del notifier",no_services:"nessun servizio attivo nel notifier",service_off:"notifier disattivato"},
 ignore:"Ignora fino a fine stampa",watch:"Riattiva controllo",stop:"Ferma controllo",start:"Avvia controllo ora",resume:"Riprendi stampa",
 test:"Prova sul fotogramma",roi_edit:"Modifica zona",roi_done:"Fine modifica zona",history:"Storico",day_hint:"Rischio medio e massimo per minuto, ultime 24 ore (si azzera al riavvio).",
@@ -162,7 +162,7 @@ info:(s)=>`serie ${s.streak} · ${s.tiles||0} riquadri · decodifica ${s.decode_
 testres:(r)=>`Rischio ${r.score.toFixed(3)} (${r.tiles} riquadri, ${r.decode_ms}+${r.infer_ms} ms)`},
 en:{nt_enabled:"Send notifications",nt_macro:"Macro to run (optional, on top of the action chosen above)",nt_text:"Message to send",nt_ph:"Possible print failure!",
 nt_risk:"Risk percentage",nt_file:"File name",nt_layer:"Current / total layer",nt_time:"Print time",nt_action:"Action taken",nt_photo:"Attach screenshot (the frame of the alert)",nt_extra:"Other warnings: nozzles off, pause not taken",
-nt_test:"Test notification",nt_hint:"Needs OpenCreator Notifier 0.8.0 or later on the printer, or OC Tunneled Notifier on the SBC: it is found by itself. The pause stays direct: it works even if the notifier is off. The test saves, then sends the message without running the macro.",nt_sent:"Notification sent to the notifier",nt_fail:"Not sent: ",
+nt_test:"Test notification",nt_hint:"Needs OpenCreator Notifier 0.8.0 or later on the printer, or OC Tunneled Notifier on the SBC: it is found by itself. The pause stays direct: it works even if the notifier is off. The test saves, sends the message and writes in the console of Mainsail; the macro runs only with the printer at rest, and never if it is PAUSE or CANCEL_PRINT.",nt_m:{run:". Macro started",busy:". Macro not started: the printer is not at rest",skipped:". Macro not started: not this one in a test"},nt_sent:"Notification sent to the notifier",nt_fail:"Not sent: ",
 nt_r:{not_found:"no notifier found, neither on the printer nor on the SBC",disabled:"plugin switched off in the notifier page",no_services:"no active service in the notifier",service_off:"notifier switched off"},
 ignore:"Ignore until print ends",watch:"Watch again",stop:"Stop detection",start:"Start detection now",resume:"Resume print",
 test:"Test current frame",roi_edit:"Edit region",roi_done:"Done editing",history:"History",day_hint:"Average and peak risk per minute, last 24 hours (cleared on restart).",
@@ -235,7 +235,7 @@ if(r.best_tile&&r.best_tile.length===8){const tl=$("tilep");tl.setAttribute("poi
 $("b_roi").onclick=()=>{editing=!editing;$("camwrap").classList.toggle("edit",editing);i18n();if(!editing)save()};
 $("roi_reset").onclick=()=>{cfg.quad=DEF_Q.slice();showRoi()};
 $("save").onclick=save;$("nt_save").onclick=save;
-$("nt_test").onclick=async()=>{if(!await save())return;try{const r=await api("/api/notify-test",{});toast(r.sent?t("nt_sent"):t("nt_fail")+(t("nt_r")[r.reason]||r.reason))}catch(e){toast("Error: "+e.message)}};
+$("nt_test").onclick=async()=>{if(!await save())return;try{const r=await api("/api/notify-test",{});toast((r.sent?t("nt_sent"):t("nt_fail")+(t("nt_r")[r.reason]||r.reason))+(t("nt_m")[r.macro]||""))}catch(e){toast("Error: "+e.message)}};
 $("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18n();renderStatus&&st&&renderStatus()};
 $("clear").onclick=async()=>{if(!confirm(t("clear")+"?"))return;await api("/api/alerts/clear",{});loadAlerts()};
 const cw=$("camwrap");cw.addEventListener("mousedown",roiStart);window.addEventListener("mousemove",roiMove);window.addEventListener("mouseup",roiEnd);

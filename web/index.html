@@ -111,6 +111,12 @@ canvas{width:100%;display:block}
       <div class="btns"><button class="pri" id="save" data-t="save"></button><button id="roi_reset" data-t="roi_reset"></button></div>
       <p class="mut small" data-t="tip"></p>
     </div>
+    <div class="card" style="margin-top:14px" id="hsbar" hidden>
+      <h2>HappyScreen</h2>
+      <label class="row"><input type="checkbox" id="hs_on"> <span data-t="hs_add"></span></label>
+      <div id="hs_items" style="display:grid;gap:8px;margin-top:10px"></div>
+      <p class="mut small" id="hs_note"></p>
+    </div>
     <div class="card" style="margin-top:14px">
       <h2>OpenCreator Notifier</h2>
       <div class="grid">
@@ -142,7 +148,9 @@ canvas{width:100%;display:block}
 <div id="toast"></div>
 <script>
 const T={
-it:{nt_enabled:"Invia notifiche",nt_macro:"Macro da eseguire (facoltativa, in più rispetto all'azione scelta sopra)",nt_text:"Testo da inviare",nt_ph:"Possibili spaghetti!",
+it:{hs_add:"Aggiungi a HappyScreen",hs_off:"Nessuna pagina sullo schermo della stampante.",hs_yes:"La pagina Spaghetti è sullo schermo della stampante, con quello che spunti qui. Si salva da solo.",
+hs_p:{risk:"Rischio attuale",enabled:"Controllo attivo durante le stampe",print:"Controlla questa stampa (durante una stampa)",resume:"Riprendi stampa (quando è in pausa)",test:"Prova sul fotogramma",notify:"Prova notifica"},
+nt_enabled:"Invia notifiche",nt_macro:"Macro da eseguire (facoltativa, in più rispetto all'azione scelta sopra)",nt_text:"Testo da inviare",nt_ph:"Possibili spaghetti!",
 nt_risk:"Percentuale di rischio",nt_file:"Nome del file",nt_layer:"Layer attuale / totale",nt_time:"Tempo di stampa",nt_action:"Azione eseguita",nt_photo:"Allega screenshot (il fotogramma dell'allarme)",nt_extra:"Altri avvisi: ugelli spenti, pausa non riuscita",
 nt_test:"Prova notifica",nt_hint:"Serve OpenCreator Notifier 0.8.0 o successivo sulla stampante, oppure OC Tunneled Notifier sull'SBC: viene trovato da solo. La pausa resta diretta: funziona anche se il notifier è spento. La prova salva, invia il messaggio e scrive nella console di Mainsail; la macro parte solo a stampante ferma, e mai se è PAUSE o CANCEL_PRINT.",nt_m:{run:". Macro lanciata",busy:". Macro non lanciata: la stampante non è ferma",skipped:". Macro non lanciata: nella prova questa no"},nt_sent:"Notifica inviata al notifier",nt_fail:"Non inviata: ",
 nt_r:{not_found:"nessun notifier trovato, né sulla stampante né sull'SBC",disabled:"plugin disattivato nella pagina del notifier",no_services:"nessun servizio attivo nel notifier",service_off:"notifier disattivato"},
@@ -160,7 +168,9 @@ cam_ok:"Camera ok",cam_bad:"Camera assente",moon_ok:"Moonraker ok",moon_bad:"Moo
 st_frames:"Fotogrammi",st_avg:"Rischio medio",st_peak:"Picco",st_above:"Sopra soglia",st_alerts:"Allarmi",st_speed:"Tempo/fotogramma",
 info:(s)=>`serie ${s.streak} · ${s.tiles||0} riquadri · decodifica ${s.decode_ms} ms + modello ${s.infer_ms} ms`+(s.cooldown_left>0?` · pausa allarmi ${Math.round(s.cooldown_left)} s`:"")+(s.safety_left>0?` · ugelli spenti tra ${Math.ceil(s.safety_left/60)} min`:""),
 testres:(r)=>`Rischio ${r.score.toFixed(3)} (${r.tiles} riquadri, ${r.decode_ms}+${r.infer_ms} ms)`},
-en:{nt_enabled:"Send notifications",nt_macro:"Macro to run (optional, on top of the action chosen above)",nt_text:"Message to send",nt_ph:"Possible print failure!",
+en:{hs_add:"Add to HappyScreen",hs_off:"No page on the printer's touchscreen.",hs_yes:"The Spaghetti page is on the printer's touchscreen, with what you tick here. It is saved by itself.",
+hs_p:{risk:"Risk now",enabled:"Detection during the prints",print:"Watch this print (during a print)",resume:"Resume print (while it is paused)",test:"Test the picture of now",notify:"Test notification"},
+nt_enabled:"Send notifications",nt_macro:"Macro to run (optional, on top of the action chosen above)",nt_text:"Message to send",nt_ph:"Possible print failure!",
 nt_risk:"Risk percentage",nt_file:"File name",nt_layer:"Current / total layer",nt_time:"Print time",nt_action:"Action taken",nt_photo:"Attach screenshot (the frame of the alert)",nt_extra:"Other warnings: nozzles off, pause not taken",
 nt_test:"Test notification",nt_hint:"Needs OpenCreator Notifier 0.8.0 or later on the printer, or OC Tunneled Notifier on the SBC: it is found by itself. The pause stays direct: it works even if the notifier is off. The test saves, sends the message and writes in the console of Mainsail; the macro runs only with the printer at rest, and never if it is PAUSE or CANCEL_PRINT.",nt_m:{run:". Macro started",busy:". Macro not started: the printer is not at rest",skipped:". Macro not started: not this one in a test"},nt_sent:"Notification sent to the notifier",nt_fail:"Not sent: ",
 nt_r:{not_found:"no notifier found, neither on the printer nor on the SBC",disabled:"plugin switched off in the notifier page",no_services:"no active service in the notifier",service_off:"notifier switched off"},
@@ -179,13 +189,19 @@ st_frames:"Frames",st_avg:"Average risk",st_peak:"Peak",st_above:"Above threshol
 info:(s)=>`streak ${s.streak} · ${s.tiles||0} tiles · decode ${s.decode_ms} ms + model ${s.infer_ms} ms`+(s.cooldown_left>0?` · cooldown ${Math.round(s.cooldown_left)} s`:"")+(s.safety_left>0?` · nozzles off in ${Math.ceil(s.safety_left/60)} min`:""),
 testres:(r)=>`Risk ${r.score.toFixed(3)} (${r.tiles} tiles, ${r.decode_ms}+${r.infer_ms} ms)`}};
 const $=id=>document.getElementById(id);
-let cfg=null,st=null,L="it",editing=false,drag=null;
+let hs=null,cfg=null,st=null,L="it",editing=false,drag=null;
 const DEF_Q=[49.1,20.9,92.2,27.4,52.0,75.3,7.4,29.5];
 function lang(){const v=cfg?cfg.lang:"auto";return v==="auto"?((navigator.language||"en").startsWith("it")?"it":"en"):v}
 function t(k){return (T[L]&&T[L][k])||T.en[k]||k}
-function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("nt_text").placeholder=t("nt_ph");$("b_roi").textContent=t(editing?"roi_done":"roi_edit")}
+function i18n(){L=lang();document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=t(e.dataset.t)});$("nt_text").placeholder=t("nt_ph");$("b_roi").textContent=t(editing?"roi_done":"roi_edit");showScreen()}
 function toast(m){const e=$("toast");e.textContent=m;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2500)}
 async function api(p,body){const r=await fetch(p,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+async function loadScreen(){try{hs=await api("/api/screen")}catch(e){hs=null}showScreen()}
+async function setScreen(change){try{hs=await api("/api/screen",change);showScreen()}catch(e){toast("Error: "+e.message)}setTimeout(loadScreen,3000)}
+function showScreen(){$("hsbar").hidden=!hs;if(!hs)return;$("hs_on").checked=hs.on;$("hs_note").textContent=hs.on?t("hs_yes")+(hs.note?" "+hs.note:""):t("hs_off");
+const box=$("hs_items");box.textContent="";if(!hs.on)return;for(const {id:p,text} of hs.parts){const l=document.createElement("label"),c=document.createElement("input");l.className="row";c.type="checkbox";c.checked=hs.items.includes(p);
+c.onchange=()=>{const on=hs.items.filter(x=>x!==p);setScreen({items:c.checked?on.concat(p):on})};l.append(c,t("hs_p")[p]||text);box.append(l)}}
+$("hs_on").onchange=()=>setScreen({on:$("hs_on").checked});
 const NT=["nt_enabled","nt_risk","nt_file","nt_layer","nt_time","nt_action","nt_photo","nt_extra"];
 function fillForm(){for(const k of NT)$(k).checked=!!cfg[k];for(const k of["nt_macro","nt_text","interval","threshold","consecutive","cooldown","safe_minutes","custom_gcode","camera_grace","camera_url","moonraker_url","model","action"])$(k).value=cfg[k];
 $("enabled").checked=cfg.enabled;$("camera_loss_pause").checked=cfg.camera_loss_pause;$("lang").value=cfg.lang;showRoi();actVis()}
@@ -240,7 +256,7 @@ $("action").onchange=actVis;$("lang").onchange=()=>{cfg.lang=$("lang").value;i18
 $("clear").onclick=async()=>{if(!confirm(t("clear")+"?"))return;await api("/api/alerts/clear",{});loadAlerts()};
 const cw=$("camwrap");cw.addEventListener("mousedown",roiStart);window.addEventListener("mousemove",roiMove);window.addEventListener("mouseup",roiEnd);
 cw.addEventListener("touchstart",roiStart,{passive:false});window.addEventListener("touchmove",roiMove,{passive:false});window.addEventListener("touchend",roiEnd);
-(async()=>{cfg=await api("/api/config");fillForm();i18n();await tick();loadHistory();loadAlerts();camLoop();
+(async()=>{cfg=await api("/api/config");fillForm();i18n();await tick();loadHistory();loadAlerts();loadScreen();camLoop();
 setInterval(tick,2000);setInterval(loadHistory,5000);setInterval(loadAlerts,30000)})();
 </script>
 </body>

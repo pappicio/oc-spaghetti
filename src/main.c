@@ -7,6 +7,7 @@
  */
 #define _GNU_SOURCE
 #include "detect.h"
+#include "happypage.h"
 #include "json.h"
 #include "util.h"
 
@@ -29,7 +30,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.4.2"
+#define VERSION "0.5.0"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -774,6 +775,7 @@ static void *monitor_thread(void *arg)
         if (moon_ok) { S.layer = layer; S.layers = layers; S.print_time = secs; }
         S.printing = !strcmp(state, "printing") && started;
         if (strcmp(state, "paused")) S.safety_deadline = 0;
+        if (moon_ok && strcmp(state, "printing")) S.check_at = 0;   /* the pause worked: printing later is the user's choice */
         watching = c.enabled && !strcmp(state, "printing") && !S.ignored && S.manual != 2 &&
                    (started || S.manual == 1);
         S.watching = watching;
@@ -1077,10 +1079,234 @@ static int safe_name(const char *s)
     return 1;
 }
 
+/* ignore, watch, stop, start, resume. 0 done */
+static int command(const char *cmd)
+{
+    char base[256];
+    Config c;
+    int ok = 1;
+    pthread_mutex_lock(&mu);
+    c = CFG;
+    if (!strcmp(cmd, "ignore")) { S.ignored = 1; S.streak = 0; }
+    else if (!strcmp(cmd, "watch")) { S.ignored = 0; S.manual = 0; }
+    else if (!strcmp(cmd, "stop")) { S.manual = 2; S.streak = 0; }
+    else if (!strcmp(cmd, "start")) { S.manual = 1; S.ignored = 0; }
+    else if (!strcmp(cmd, "resume")) { S.safety_deadline = 0; S.check_at = 0; S.streak = 0; S.cooldown_until = mono() + c.cooldown; }
+    else ok = 0;
+    pthread_mutex_unlock(&mu);
+    if (ok && !strcmp(cmd, "resume")) {
+        moonraker_base(&c, base, sizeof(base));
+        ok = moonraker_gcode(base, "RESUME") == 0;
+    }
+    if (ok && (!strcmp(cmd, "ignore") || !strcmp(cmd, "stop"))) LOGI("detection %s until the end of the print", cmd);
+    return ok ? 0 : -1;
+}
+
+/* what an alert shows: console and macro (console_test), then a real message with sample data and the live camera */
+static Json *notify_test(void)
+{
+    Config c;
+    char *text, file[256], why[160], pstate[24];
+    const char *run;
+    int it, layer, layers, sent;
+    double secs, score;
+    Json *j;
+    pthread_mutex_lock(&mu);
+    c = CFG;
+    snprintf(file, sizeof(file), "%s", S.filename[0] ? S.filename : "test.gcode");
+    layer = S.layer > 0 ? S.layer : 12;
+    layers = S.layer > 0 ? S.layers : 200;
+    secs = S.print_time >= 1 ? S.print_time : 4980;
+    score = c.threshold;
+    snprintf(pstate, sizeof(pstate), "%s", S.pstate);
+    pthread_mutex_unlock(&mu);
+    it = msg_italian(&c);
+    run = console_test(&c, pstate);
+    text = notifier_text(&c, it, score, "risk", file, layer, layers, secs);
+    sent = notifier_post(notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL,
+                                       c.nt_photo), why, sizeof(why));
+    free(text);
+    j = jobj();
+    jset(j, "sent", jbool(sent));
+    jset(j, "reason", jstr(why));
+    jset(j, "macro", jstr(run));
+    return j;
+}
+
+/* the frame of now with the saved settings, no action. NULL, or why it has no score */
+static const char *test_frame(DetResult *r, int *status)
+{
+    Config c;
+    unsigned char *jpg;
+    size_t n;
+    int rc, had;
+    pthread_mutex_lock(&mu);
+    c = CFG;
+    pthread_mutex_unlock(&mu);
+    *status = 502;
+    if (camera_jpeg(c.camera_url, &jpg, &n)) return "camera not answering";
+    *status = 500;
+    pthread_mutex_lock(&det_mu);
+    had = det_loaded();
+    rc = det_load(MODELS, c.light) ? -100 : det_score(jpg, n, c.quad, r);
+    if (!had || rc == -100) det_unload();
+    pthread_mutex_unlock(&det_mu);
+    free(jpg);
+    if (rc == -100) return "model";
+    malloc_trim(0);
+    return rc ? "frame not scored" : NULL;
+}
+
+/* ------------------------------------------------------------------ the page on the touchscreen */
+
+static Json *screen_parts(void)
+{
+    Json *a = jarr();
+    jpush(a, hp_part("risk", "bar", "Risk now", NULL, NULL));
+    jpush(a, hp_part("enabled", "switch", "Detection during the prints", NULL, NULL));
+    jpush(a, hp_part("print", "switch", "Watch this print", NULL, NULL));
+    jpush(a, hp_part("resume", "button", "Resume print", "success", "Tap again to resume the print"));
+    jpush(a, hp_part("test", "button", "Test the picture of now", NULL, NULL));
+    jpush(a, hp_part("notify", "button", "Test notification", NULL, NULL));
+    return a;
+}
+
+static Json *screen_values(void)
+{
+    Json *j = jobj();
+    pthread_mutex_lock(&mu);
+    jset(j, "risk", jint(S.last_frame_t && mono() - S.last_frame_t < 30 ? (int)(S.last_score * 100 + 0.5) : 0));
+    jset(j, "enabled", jbool(CFG.enabled));
+    jset(j, "print", jbool(!S.ignored && S.manual != 2));
+    pthread_mutex_unlock(&mu);
+    return j;
+}
+
+static Json *screen_hidden(void)
+{
+    Json *a = jarr();
+    int paused, printing;
+    pthread_mutex_lock(&mu);
+    paused = !strcmp(S.pstate, "paused");
+    printing = !strcmp(S.pstate, "printing");
+    if (!paused) jpush(a, jstr("resume"));
+    if ((!paused && !printing) || !CFG.enabled) jpush(a, jstr("print"));
+    pthread_mutex_unlock(&mu);
+    return a;
+}
+
+static void screen_line(char *t, size_t sz, const char **colour)
+{
+    int paused, busy;
+    double age;
+    pthread_mutex_lock(&mu);
+    paused = !strcmp(S.pstate, "paused");
+    busy = paused || !strcmp(S.pstate, "printing");
+    age = S.last_frame_t ? mono() - S.last_frame_t : -1;
+    if (!S.moon_ok) { snprintf(t, sz, "Moonraker is not answering"); *colour = "danger"; }
+    else if (S.alerts_print && strlen(S.last_alert) > 20 && busy) {       /* 20261228-140530_risk_093.jpg */
+        const char *a = S.last_alert;
+        snprintf(t, sz, "ALERT at %.2s:%.2s: risk %d%%%s", a + 9, a + 11, atoi(a + strlen(a) - 7), paused ? ", the print is paused" : "");
+        *colour = "danger";
+    } else if (!CFG.enabled) { snprintf(t, sz, "Detection is off"); *colour = "warning"; }
+    else if (S.ignored || S.manual == 2) { snprintf(t, sz, "Not watching until this print ends"); *colour = "warning"; }
+    else if (!S.watching) snprintf(t, sz, paused ? "The print is paused" : "Waiting for a print");
+    else if (S.last_error[0]) {
+        snprintf(t, sz, "%c%s", toupper((unsigned char)S.last_error[0]), S.last_error + 1);
+        *colour = "danger";
+    } else if (age < 0 || age >= 30) snprintf(t, sz, "Watching: the first picture is on its way");
+    else {
+        if (age < 15) snprintf(t, sz, "Watching");
+        else snprintf(t, sz, "Watching, last check %d s ago", (int)age);
+        *colour = S.last_score >= CFG.threshold ? "warning" : "success";
+    }
+    pthread_mutex_unlock(&mu);
+}
+
+static void screen_work(const char *what, char *t, size_t sz, const char **colour)
+{
+    *colour = "danger";
+    if (!strcmp(what, "resume")) {
+        if (command("resume")) snprintf(t, sz, "It did not resume");
+        else { snprintf(t, sz, "Resumed"); *colour = "success"; }
+    } else if (!strcmp(what, "test")) {
+        DetResult r;
+        int status;
+        double limit;
+        const char *wrong = test_frame(&r, &status);
+        pthread_mutex_lock(&mu);
+        limit = CFG.threshold;
+        pthread_mutex_unlock(&mu);
+        if (wrong) { snprintf(t, sz, "%s", !strcmp(wrong, "model") ? "The model cannot be loaded" : wrong); return; }
+        snprintf(t, sz, "Test: risk %d%%, the alert is at %d%%", (int)(r.score * 100 + 0.5), (int)(limit * 100 + 0.5));
+        *colour = r.score >= limit ? "warning" : "success";
+    } else {
+        Json *j = notify_test();
+        const char *why = jstr_or(j, "reason", "");
+        if (jtruthy(jget(j, "sent"))) { snprintf(t, sz, "Notification sent"); *colour = "success"; }
+        else snprintf(t, sz, "Not sent: %s", !strcmp(why, "not_found") ? "no notifier found" : !strcmp(why, "disabled") ? "switched off in the notifier" :
+                      !strcmp(why, "no_services") ? "no service is on in the notifier" : !strcmp(why, "service_off") ? "the notifier is off" : why);
+        json_free(j);
+    }
+}
+
+static int screen_tap(const char *id, int on, char *err, size_t esz)
+{
+    if (!strcmp(id, "enabled")) {
+        Config c;
+        pthread_mutex_lock(&mu);
+        CFG.enabled = on;
+        c = CFG;
+        pthread_mutex_unlock(&mu);
+        if (cfg_save(&c)) { snprintf(err, esz, "It cannot be saved"); return -1; }
+    } else if (!strcmp(id, "print")) {
+        int was_off;
+        pthread_mutex_lock(&mu);
+        was_off = S.ignored || S.manual == 2;
+        pthread_mutex_unlock(&mu);
+        command(!on ? "stop" : was_off ? "watch" : "start");
+    } else if (!strcmp(id, "resume")) {
+        int paused;
+        pthread_mutex_lock(&mu);
+        paused = !strcmp(S.pstate, "paused");
+        pthread_mutex_unlock(&mu);
+        if (!paused) { snprintf(err, esz, "The print is not paused"); return -1; }
+        hp_later("Resuming...", screen_work, "resume", 256 * 1024);
+    } else if (!strcmp(id, "test")) hp_later("Testing: a few seconds...", screen_work, "test", 1024 * 1024);     /* the model runs there */
+    else hp_later("Sending...", screen_work, "notify", 256 * 1024);
+    return 0;
+}
+
+static int screen_moonraker(char *url, size_t sz)
+{
+    pthread_mutex_lock(&mu);
+    snprintf(url, sz, "%s", S.moonraker);
+    pthread_mutex_unlock(&mu);
+    return url[0] ? 0 : -1;
+}
+
+static void screen_log(const char *text) { LOGI("%s", text); }
+
+static void screen_start(void)
+{
+    static const HpConf page = {screen_parts, NULL, screen_values, screen_hidden, screen_line, screen_tap};
+    static HsConf hs;
+    const char *root = getenv("OC_DIR");        /* tests */
+    hs.page = "oc-spaghetti";
+    hs.key = "oc-spaghetti-screen";
+    hs.agent = "oc_spaghetti";
+    hs.version = VERSION;
+    hs.data = DATA;
+    hs.root = root && *root ? root : "/usr/data/opencreator";
+    hs.moonraker = screen_moonraker;
+    hs.log = screen_log;
+    hp_start(&hs, &page);
+}
+
 static void handle(Req *q)
 {
     const char *p = q->path;
-    char base[256], path[900];
+    char path[900];
     char *qs = strchr(q->path, '?');
     if (qs) *qs = 0;
 
@@ -1098,6 +1324,8 @@ static void handle(Req *q)
             j = cfg_to_json(&CFG);
             pthread_mutex_unlock(&mu);
             reply_json(q->fd, j);
+        } else if (!strcmp(p, "/api/screen")) {
+            reply_json(q->fd, hp_shown());
         } else if (!strcmp(p, "/api/alerts")) {
             reply_json(q->fd, alerts_json());
         } else if (!strcmp(p, "/api/frame")) {
@@ -1138,75 +1366,27 @@ static void handle(Req *q)
         reply_json(q->fd, cfg_to_json(&c));
     } else if (!strcmp(p, "/api/action")) {
         Json *j = q->body ? json_parse(q->body, q->blen, NULL, 0) : NULL;
-        const char *cmd = jstr_or(j, "cmd", "");
-        Config c;
-        int ok = 1;
-        pthread_mutex_lock(&mu);
-        c = CFG;
-        if (!strcmp(cmd, "ignore")) { S.ignored = 1; S.streak = 0; }
-        else if (!strcmp(cmd, "watch")) { S.ignored = 0; S.manual = 0; }
-        else if (!strcmp(cmd, "stop")) { S.manual = 2; S.streak = 0; }
-        else if (!strcmp(cmd, "start")) { S.manual = 1; S.ignored = 0; }
-        else if (!strcmp(cmd, "resume")) { S.safety_deadline = 0; S.streak = 0; S.cooldown_until = mono() + c.cooldown; }
-        else ok = 0;
-        pthread_mutex_unlock(&mu);
-        if (ok && !strcmp(cmd, "resume")) {
-            moonraker_base(&c, base, sizeof(base));
-            ok = moonraker_gcode(base, "RESUME") == 0;
-        }
-        if (ok && (!strcmp(cmd, "ignore") || !strcmp(cmd, "stop"))) LOGI("detection %s until the end of the print", cmd);
+        int rc = command(jstr_or(j, "cmd", ""));
         json_free(j);
-        if (!ok) { reply_err(q->fd, 400, "action failed"); return; }
+        if (rc) { reply_err(q->fd, 400, "action failed"); return; }
         reply_json(q->fd, status_json());
+    } else if (!strcmp(p, "/api/screen")) {
+        Json *j = q->body ? json_parse(q->body, q->blen, NULL, 0) : NULL, *r;
+        char err[160] = "bad json";
+        r = j && j->t == J_OBJ ? hp_set(j, err, sizeof(err)) : NULL;
+        json_free(j);
+        if (r) reply_json(q->fd, r);
+        else reply_err(q->fd, 400, err);
     } else if (!strcmp(p, "/api/notify-test")) {
-        /* what an alert shows: console and macro (console_test), then a real message with sample data and the live camera */
-        Config c;
-        char *text, file[256], why[160], pstate[24];
-        const char *run;
-        int it, layer, layers, sent;
-        double secs, score;
-        Json *j;
-        pthread_mutex_lock(&mu);
-        c = CFG;
-        snprintf(file, sizeof(file), "%s", S.filename[0] ? S.filename : "test.gcode");
-        layer = S.layer > 0 ? S.layer : 12;
-        layers = S.layer > 0 ? S.layers : 200;
-        secs = S.print_time >= 1 ? S.print_time : 4980;
-        score = c.threshold;
-        snprintf(pstate, sizeof(pstate), "%s", S.pstate);
-        pthread_mutex_unlock(&mu);
-        it = msg_italian(&c);
-        run = console_test(&c, pstate);
-        text = notifier_text(&c, it, score, "risk", file, layer, layers, secs);
-        sent = notifier_post(notifier_body(it ? "PROVA - Allarme stampa" : "TEST - Print alert", text, NULL, NULL,
-                                           c.nt_photo), why, sizeof(why));
-        free(text);
-        j = jobj();
-        jset(j, "sent", jbool(sent));
-        jset(j, "reason", jstr(why));
-        jset(j, "macro", jstr(run));
-        reply_json(q->fd, j);
+        reply_json(q->fd, notify_test());
     } else if (!strcmp(p, "/api/test")) {
-        /* score the current frame with the saved settings, no action */
-        Config c;
-        unsigned char *jpg;
-        size_t n;
         DetResult r;
-        Json *j = jobj(), *t = jarr();
-        int rc, k, had;
-        pthread_mutex_lock(&mu);
-        c = CFG;
-        pthread_mutex_unlock(&mu);
-        if (camera_jpeg(c.camera_url, &jpg, &n)) { json_free(j); json_free(t); reply_err(q->fd, 502, "camera not answering"); return; }
-        pthread_mutex_lock(&det_mu);
-        had = det_loaded();
-        rc = det_load(MODELS, c.light) ? -100 : det_score(jpg, n, c.quad, &r);
-        if (!had || rc == -100) det_unload();
-        pthread_mutex_unlock(&det_mu);
-        free(jpg);
-        if (rc == -100) { json_free(j); json_free(t); reply_err(q->fd, 500, "model"); return; }
-        malloc_trim(0);
-        if (rc) { json_free(j); json_free(t); reply_err(q->fd, 500, "frame not scored"); return; }
+        int status, k;
+        const char *wrong = test_frame(&r, &status);
+        Json *j, *t;
+        if (wrong) { reply_err(q->fd, status, wrong); return; }
+        j = jobj();
+        t = jarr();
         jset(j, "score", jdbl(r.score));
         jset(j, "tiles", jint(r.tiles));
         jset(j, "decode_ms", jdbl(round(r.decode_ms)));
@@ -1308,6 +1488,7 @@ int main(int argc, char **argv)
     if (access(CFG_PATH, F_OK)) cfg_save(&CFG);
 
     spawn(monitor_thread, NULL, 1024 * 1024);   /* NCNN inference runs here */
+    screen_start();
 
     ls = socket(AF_INET, SOCK_STREAM, 0);
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));

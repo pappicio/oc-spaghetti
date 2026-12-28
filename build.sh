@@ -38,11 +38,11 @@ fi
 echo "NCNN: $NCNN_INST"
 
 O="$B/obj"; mkdir -p "$O"
-for f in main util json; do
+for f in main util json happyscreen happypage; do
     "${TC}gcc" $FLAGS -O2 -std=gnu99 -Wall -Wextra -c "$HERE/src/$f.c" -o "$O/$f.o"
 done
 "${TC}g++" $FLAGS -O2 -Wall -c -I"$NCNN_INST/include/ncnn" "$HERE/src/detect.cpp" -o "$O/detect.o"
-"${TC}g++" $FLAGS -static -o "$HERE/scripts/oc-spaghetti" "$O/main.o" "$O/util.o" "$O/json.o" "$O/detect.o" \
+"${TC}g++" $FLAGS -static -o "$HERE/scripts/oc-spaghetti" "$O/main.o" "$O/util.o" "$O/json.o" "$O/happyscreen.o" "$O/happypage.o" "$O/detect.o" \
     "$NCNN_INST/lib/libncnn.a" -lpthread -lm
 "${TC}strip" "$HERE/scripts/oc-spaghetti"
 chmod 755 "$HERE/scripts/oc-spaghetti"

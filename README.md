@@ -82,6 +82,18 @@ First steps:
 Web page: `http://<printer IP>:8793/` (also in the Mainsail menu).
 Settings: `/usr/data/opencreator/oc_spaghetti_data/config.json`; snapshots in `alerts/`.
 
+## On the touchscreen
+
+With [HappyScreen](https://opencreatorcfw.github.io/happyscreen/) 0.8.0 or newer the printer's touchscreen can have a **Spaghetti**
+page. Turn on **Add to HappyScreen** in the web page and tick what you want there; it is saved at once. It is off until you want it.
+On the screen: **Settings**, **HappyPlugins**, or hold a widget on the home screen and add **Spaghetti**.
+
+- It can show the risk of now and the last alert, switch detection on and off (always, or for this print only), resume a paused
+  print (two taps), test the picture of now and send a test notification.
+- The choice is kept on the printer, so it is the same for this plugin and for oc-tunneled-spaghetti.
+- The page talks with this plugin through Moonraker, never through Klipper, and only while it is open. The API Server of the printer
+  (1.25.0 or newer) puts it there and takes it away.
+
 ## Notifications
 
 OC Spaghetti connects to **[OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**, which
@@ -146,6 +158,7 @@ For itself, this plugin also installs or checks:
 
 - if `sep-ai` is installed, asks which one to keep
 - the Mainsail menu entry
+- if you turn it on, its page on the touchscreen (removed with the plugin)
 
 - **At install** it asks if an SBC is connected. If yes, it asks IP address (suggested when `opencreatorsbc.local` answers), user `[pi]`,
   SSH port `[22]` and password. Without an SBC, only the Creator side is installed.

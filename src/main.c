@@ -10,6 +10,7 @@
 #include "happypage.h"
 #include "json.h"
 #include "util.h"
+#include "oc_peer.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -30,7 +31,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.5.0"
+#define VERSION "0.6.0"
 #define WEB_PORT 8793
 #define HIST_N 240          /* last frames for the live sparkline */
 #define BUCKETS 1440        /* 24 h of one-minute buckets */
@@ -259,9 +260,13 @@ static int tunneled(void)
 
 /* ------------------------------------------------------------------ moonraker */
 
-/* SBC from api-server's remote_host, else its name. v6: brackets needed. 0 ok */
+/* SBC from the link, else from api-server's remote_host, else its name. v6: brackets needed. 0 ok */
 static int sbc_ip(char *ip, size_t sz, int *v6)
 {
+    if (oc_peer_linked(ip, sz) == 0) {
+        *v6 = 0;
+        return 0;
+    }
     char *t = read_file(API_CONFIG, NULL, 1 << 20), host[256] = "";
     if (t) {
         Json *j = json_parse(t, strlen(t), NULL, 0);

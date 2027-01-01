@@ -10,6 +10,11 @@ printer**, in native C, with no cloud and no Python.
 > good ones. It is not a safety device: do not rely on it to prevent fire, damage or injury, and do not leave the
 > printer unattended because of it. The author takes no responsibility for any damage to the printer, to prints, to
 > property or to people, caused by using it or by its not working.
+>
+> This plugin is provided "as is", without warranty of any kind, express or implied. Whoever installs or uses it does so entirely at
+> their own risk and under their own full responsibility. To the maximum extent permitted by law, the author accepts no
+> liability of any kind for any damage, loss or injury, direct or indirect, to the printer, to prints, to property, to data or
+> to people, arising from installing it, using it or not being able to use it. By installing it you accept these terms.
 
 - **Based on [PrintGuard](https://github.com/oliverbravery/PrintGuard)**: it uses its detection models.
 - **Works with [OpenCreator Notifier](https://github.com/pappicio/opencreator_notifier)**: alerts with the
